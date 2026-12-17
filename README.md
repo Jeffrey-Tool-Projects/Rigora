@@ -11,6 +11,11 @@ parameters, motions, expressions, and physics in one archive.
 [User guide](https://jeffrey-tool-projects.github.io/Rigora/user-guide/) ·
 [Issues](https://github.com/Jeffrey-Tool-Projects/Rigora/issues)
 
+**Status:** early release. The current version is 0.1.1 (November 2026), published
+as a Windows build on GitHub Releases and as source; there is no PyPI release yet.
+Rigora was split out of Imervue, which installs it to provide its Puppet and
+Desktop Pet tabs.
+
 ## Download for Windows
 
 Download `Rigora-windows-x64.zip` and `SHA256SUMS.txt` from the
@@ -41,6 +46,19 @@ On macOS or Linux, use `.venv/bin/python` in place of
 `.venv\Scripts\python.exe`. Keep installation and launch commands on the same
 interpreter. See [setup and troubleshooting](https://jeffrey-tool-projects.github.io/Rigora/getting-started/)
 for optional inputs and headless use.
+
+The `gui` extra adds the editor and rendering packages (PyOpenGL, imageio and
+imageio-ffmpeg). Live features have their own extras:
+
+| Extra | Installs | Used for |
+| --- | --- | --- |
+| `webcam` | opencv-python, mediapipe | Webcam face tracking |
+| `lipsync` | sounddevice | Microphone lip-sync |
+| `virtual-camera` | pyvirtualcam | Virtual camera output |
+| `ndi` | ndi-python | NDI output |
+| `hotkeys` | pynput | Global hotkeys for desktop companions |
+
+Combine them as needed, for example `pip install ".[gui,webcam,lipsync]"`.
 
 Open **File > Examples > Imeru** to try the bundled character, then select a
 motion in the **Motions** dock. To open your own document at launch:
@@ -81,6 +99,11 @@ rigora editor
 rigora mcp
 ```
 
+The same `rigora` command also has `cubism-preview`, `update-art`,
+`motion-compress` and `bake-composition`; `rigora <command> --help` lists the
+options of each. The installed `rigora-editor` command opens the editor
+directly.
+
 `rigora-mcp` exposes the same operations through MCP, plus jobs for long
 work such as exports. Every command writes only to its `--destination`, keeps
 existing files unless `--overwrite` is given, and reports failures with stable
@@ -107,6 +130,19 @@ installed runtime examples are in `rigora/resources/examples/`.
 Rigora was extracted from [Imervue](https://github.com/Jeffrey-Tool-Projects/Imervue),
 which can embed the editor and runtime. See [architecture](architecture.md)
 and [source provenance](migration/PROVENANCE.md) for that boundary.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `rigora/puppet/` | The `.puppet` format, editor canvas, rigging, motions and physics |
+| `rigora/desktop_pet/` | Desktop companion window, drivers, scripts and hotkeys |
+| `rigora/psd/`, `rigora/rendering/` | PSD import and OpenGL helpers |
+| `rigora/cli.py`, `command_registry.py`, `mcp_server.py` | The `rigora` and `rigora-mcp` commands |
+| `rigora/i18n/` | English, Traditional Chinese, Simplified Chinese, Japanese and Korean text |
+| `examples/` | Source artwork, sample characters, pet scripts and builders |
+| `docs/` | The documentation site and JSON schemas |
+| `tests/` | pytest suite |
 
 ## License
 
