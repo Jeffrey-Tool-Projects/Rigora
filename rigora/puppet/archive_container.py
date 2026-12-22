@@ -36,8 +36,7 @@ def _write_entries(zf: zipfile.ZipFile, doc: PuppetDocument) -> None:
     ``.puppet`` from any other zip by its first bytes (as EPUB and ODF do).
     Raises :class:`ValueError` for a name the archive could not give back.
     """
-    doc = replace(doc, motions=_with_unique_names(doc.motions),
-                  expressions=_with_unique_names(doc.expressions))
+    doc = _with_unique_members(doc)
     _check_texture_paths(doc)
     zf.writestr(zipfile.ZipInfo(MIMETYPE_ENTRY), MEDIA_TYPE, compress_type=zipfile.ZIP_STORED)
     zf.writestr(_PUPPET_JSON, _puppet_json_bytes(doc))
@@ -52,6 +51,11 @@ def _write_entries(zf: zipfile.ZipFile, doc: PuppetDocument) -> None:
         zf.writestr(member_path(_EXPRESSIONS_DIR, expr.name), _expression_json_bytes(expr))
     if doc.physics_rigs:
         zf.writestr(_PHYSICS_JSON, _physics_json_bytes(doc.physics_rigs))
+
+
+def _with_unique_members(doc: PuppetDocument) -> PuppetDocument:
+    return replace(doc, motions=_with_unique_names(doc.motions),
+                   expressions=_with_unique_names(doc.expressions))
 
 
 def _with_unique_names(records: list) -> list:

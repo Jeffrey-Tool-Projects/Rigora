@@ -27,6 +27,10 @@ logger = logging.getLogger(__name__)
 STATS_REFRESH_MS = 2000
 
 
+def _name_prompt() -> str:
+    return _tr("desktop_pet_character_name", "Name:")
+
+
 class PetWorkspaceCharactersMixin:
     def _init_companions(self) -> None:
         from rigora.desktop_pet.pet_placement import collect_screens
@@ -151,7 +155,7 @@ class PetWorkspaceCharactersMixin:
 
     def _add_character(self) -> None:
         name, ok = QInputDialog.getText(self, _tr("desktop_pet_character_add", "Add…"),
-                                        _tr("desktop_pet_character_name", "Name:"))
+                                        _name_prompt())
         if not ok or not name.strip():
             return
         source = self._selected_character()
@@ -188,7 +192,7 @@ class PetWorkspaceCharactersMixin:
             return
         name, ok = QInputDialog.getItem(self, _tr("desktop_pet_character_copy",
                                                   "Copy settings from…"),
-                                        _tr("desktop_pet_character_name", "Name:"),
+                                        _name_prompt(),
                                         [c.name for c in others], 0, False)
         if ok:
             source = next(c.id for c in others if c.name == name)
@@ -225,7 +229,7 @@ class PetWorkspaceCharactersMixin:
 
     def _save_layout(self) -> None:
         name, ok = QInputDialog.getText(self, _tr("desktop_pet_layout_save", "Save layout…"),
-                                        _tr("desktop_pet_character_name", "Name:"))
+                                        _name_prompt())
         if not ok or not name.strip():
             return
         try:
@@ -240,7 +244,7 @@ class PetWorkspaceCharactersMixin:
             return
         name, ok = QInputDialog.getItem(self, _tr("desktop_pet_layout_restore",
                                                   "Restore layout…"),
-                                        _tr("desktop_pet_character_name", "Name:"),
+                                        _name_prompt(),
                                         names, 0, False)
         if ok:
             self._companions.restore_layout(name)

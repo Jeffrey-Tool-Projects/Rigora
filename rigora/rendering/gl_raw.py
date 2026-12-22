@@ -52,7 +52,7 @@ def unchecked(operation: str) -> Iterator[None]:
     """Suspend per-call error checks for a batch, then check once."""
     _error_checker.onBegin()
     try:
-        yield
+        yield   # NOSONAR - after a failed batch its own error matters, not the check below
     finally:
         _error_checker.onEnd()
     check(operation)

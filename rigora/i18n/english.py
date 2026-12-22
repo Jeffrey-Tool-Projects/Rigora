@@ -15,7 +15,7 @@ english_word_dict = {'background_jobs': 'Background Jobs',
  'desktop_pet_character_copy': 'Copy settings from…',
  'desktop_pet_character_keep_primary': 'The main character cannot be removed.',
  'desktop_pet_character_limit': 'At most {count} characters.',
- 'desktop_pet_character_name': 'Name:',
+ 'desktop_pet_character_name': 'Name:',  # NOSONAR - every key keeps its own text
  'desktop_pet_character_remove': 'Remove',
  'desktop_pet_character_rig': 'Change rig…',
  'desktop_pet_character_running': 'running',

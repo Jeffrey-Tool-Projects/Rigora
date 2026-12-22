@@ -42,6 +42,9 @@ MAX_DEPTH = 4
 MAX_STEPS = 32
 MAX_WAIT = 600.0
 DEFAULT_MAX_PER_MINUTE = 30
+CLICK = "click:"
+ANY_CLICK = "click:*"
+_NOT_AN_OBJECT = "must be an object"
 ACTIONS = ("say", "motion", "motion_group", "expression", "state", "emit", "wait")
 _EVENT = re.compile(r"^(start|beat|drop:(puppet|file)|click:[^\s]+|hotkey:[^\s]+|"
                     r"every:\d+(\.\d+)?|at:([01]\d|2[0-3]):[0-5]\d|idle:\d+(\.\d+)?|"
@@ -65,7 +68,7 @@ def validate(behaviors, *, motions=None, groups=None, expressions=None,
     if behaviors is None:
         return problems
     if not isinstance(behaviors, dict):
-        return [Problem("behaviors", "must be an object")]
+        return [Problem("behaviors", _NOT_AN_OBJECT)]
     states = behaviors.get("states", [])
     if not isinstance(states, list) or not all(isinstance(s, str) and s for s in states):
         problems.append(Problem("states", "must be a list of names"))
@@ -96,7 +99,7 @@ class _Known(NamedTuple):
 
 def _check_rule(rule, where: str, index: int, seen: set, known: _Known) -> list[Problem]:
     if not isinstance(rule, dict):
-        return [Problem(where, "must be an object")]
+        return [Problem(where, _NOT_AN_OBJECT)]
     problems = []
     rule_id = rule.get("id", str(index))
     if rule_id in seen:
@@ -120,38 +123,55 @@ def _check_rule(rule, where: str, index: int, seen: set, known: _Known) -> list[
     return problems
 
 
+def _named_area(event: str) -> str | None:
+    """The hit area a ``click:<area>`` event names; None for any other event."""
+    if not event.startswith(CLICK) or event == ANY_CLICK:
+        return None
+    return event.removeprefix(CLICK)
+
+
 def _check_event(event, where: str, known: _Known) -> list[Problem]:
     if not isinstance(event, str) or not _EVENT.match(event):
         return [Problem(where, f"unknown event {event!r}")]
-    named_click = event.startswith("click:") and event != "click:*"
-    if named_click and known.hit_areas is not None and event[6:] not in known.hit_areas:
-        return [Problem(where, f"the rig has no hit area {event[6:]!r}")]
+    area = _named_area(event)
+    if area is not None and known.hit_areas is not None and area not in known.hit_areas:
+        return [Problem(where, f"the rig has no hit area {area!r}")]
     if event.startswith("state:") and known.states and event[6:] not in known.states:
         return [Problem(where, f"unknown state {event[6:]!r}")]
     return []
 
 
+def _is_hours(value) -> bool:
+    return isinstance(value, list) and len(value) == 2 and all(
+        isinstance(hour, int) and 0 <= hour <= 23 for hour in value)
+
+
+def _is_weekdays(value) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(day, int) and 0 <= day <= 6 for day in value)
+
+
+def _is_chance(value) -> bool:
+    return isinstance(value, int | float) and 0 <= value <= 1
+
+
+_WHEN_CHECKS = (("hours", _is_hours, "must be [start, end] hours 0..23"),
+                ("weekdays", _is_weekdays, "must list days 0..6"),
+                ("chance", _is_chance, "must be 0..1"))
+
+
 def _check_when(when, where: str, states) -> list[Problem]:
     if not isinstance(when, dict):
-        return [Problem(where, "must be an object")]
+        return [Problem(where, _NOT_AN_OBJECT)]
     problems = []
-    unknown = set(when) - {"state", "hours", "weekdays", "chance"}
+    unknown = set(when) - {"state", *(key for key, _valid, _message in _WHEN_CHECKS)}
     if unknown:
-        problems.append(Problem(where, f"unknown condition {sorted(unknown)[0]!r}"))
+        problems.append(Problem(where, f"unknown condition {min(unknown)!r}"))
     if "state" in when and (not isinstance(when["state"], str)
                             or (states and when["state"] not in states)):
         problems.append(Problem(f"{where}.state", f"unknown state {when['state']!r}"))
-    hours = when.get("hours")
-    if hours is not None and not (isinstance(hours, list) and len(hours) == 2 and all(
-            isinstance(h, int) and 0 <= h <= 23 for h in hours)):
-        problems.append(Problem(f"{where}.hours", "must be [start, end] hours 0..23"))
-    days = when.get("weekdays")
-    if days is not None and not (isinstance(days, list) and all(
-            isinstance(d, int) and 0 <= d <= 6 for d in days)):
-        problems.append(Problem(f"{where}.weekdays", "must list days 0..6"))
-    chance = when.get("chance")
-    if chance is not None and not (isinstance(chance, int | float) and 0 <= chance <= 1):
-        problems.append(Problem(f"{where}.chance", "must be 0..1"))
+    problems += [Problem(f"{where}.{key}", message) for key, valid, message in _WHEN_CHECKS
+                 if when.get(key) is not None and not valid(when[key])]
     return problems
 
 
@@ -260,18 +280,22 @@ class BehaviorEngine:
                 steps += self._fire(f"state:{value}", now, 1, [MAX_STEPS], 0.0)
         return steps
 
-    def _fire(self, event, now, depth, budget, offset) -> list[Step]:
+    def _blocked(self, depth: int) -> str:
+        """Why no rule may run now; empty when one may."""
         if self.halted:
-            self._log(now, event, None, "blocked", "stopped")
-            return []
-        if depth >= MAX_DEPTH:
-            self._log(now, event, None, "blocked", f"chain deeper than {MAX_DEPTH}")
+            return "stopped"
+        return f"chain deeper than {MAX_DEPTH}" if depth >= MAX_DEPTH else ""
+
+    def _fire(self, event, now, depth, budget, offset) -> list[Step]:
+        blocked = self._blocked(depth)
+        if blocked:
+            self._log(now, event, None, "blocked", blocked)
             return []
         rule, reason = self._choose(event, now)
         if rule is None:
             self._log(now, event, None, "no rule" if not reason else "skipped", reason)
             return []
-        rule_id = str(rule.get("id", self.rules.index(rule)))
+        rule_id = self._rule_id(rule)
         self._last_run[rule_id] = now
         self._runs.setdefault(rule_id, []).append(now)
         steps: list[Step] = []
@@ -287,12 +311,8 @@ class BehaviorEngine:
                 delay += float(value)
                 continue
             steps.append(Step(kind, value, delay, rule_id))
-            if kind == "state" and delay > 0:
-                self._pending_states.append((now + delay, value))
-                self._pending_states.sort()
-            elif kind == "state" and value != self.state:
-                self.state = value
-                entered = value
+            if kind == "state":
+                entered = self._change_state(value, now, delay) or entered
             elif kind == "emit":
                 steps += self._fire(value, now, depth + 1, budget, delay)
         self._log(now, event, rule_id, "ran", "", steps)
@@ -301,10 +321,24 @@ class BehaviorEngine:
             steps += self._fire(f"state:{entered}", now, depth + 1, budget, 0.0)
         return steps
 
+    def _rule_id(self, rule: dict) -> str:
+        return str(rule.get("id", self.rules.index(rule)))
+
+    def _change_state(self, value: str, now: float, delay: float) -> str | None:
+        """Enter ``value`` now, or queue it behind a wait. Returns the state entered."""
+        if delay > 0:
+            self._pending_states.append((now + delay, value))
+            self._pending_states.sort()
+            return None
+        if value == self.state:
+            return None
+        self.state = value
+        return value
+
     def _choose(self, event: str, now: float):
         candidates = [r for r in self.rules
-                      if r.get("on") == event or (r.get("on") == "click:*"
-                                                  and event.startswith("click:"))]
+                      if r.get("on") == event or (r.get("on") == ANY_CLICK
+                                                  and event.startswith(CLICK))]
         if not candidates:
             return None, ""
         candidates.sort(key=lambda r: -float(r.get("priority", 0)))
@@ -317,7 +351,7 @@ class BehaviorEngine:
         return None, "; ".join(reasons)
 
     def _eligible(self, rule: dict, now: float) -> tuple[bool, str]:
-        rule_id = str(rule.get("id", self.rules.index(rule)))
+        rule_id = self._rule_id(rule)
         cooldown = float(rule.get("cooldown", 0))
         last = self._last_run.get(rule_id)
         if last is not None and now - last < cooldown:
@@ -350,25 +384,33 @@ class BehaviorEngine:
         wall = self._now()
         for rule in self.rules:
             event = rule.get("on", "")
-            if event.startswith("every:"):
-                period = float(event[6:])
-                last = self._every.setdefault(event, now)
-                if period > 0 and now - last >= period:
-                    self._every[event] = now
-                    steps += self.fire(event, now=now)
-            elif event.startswith("at:"):
-                key = (event, wall.strftime("%Y-%m-%d"))
-                if wall.strftime("%H:%M") == event[3:] and key not in self._fired_at:
-                    self._fired_at.add(key)
-                    steps += self.fire(event, now=now)
-            elif event.startswith("idle:"):
-                # Counted per event, so a short idle rule cannot keep a long one
-                # from ever being due. Each repeats at its own interval.
-                since = self._idle_fired.get(event, self._last_activity)
-                if now - since >= float(event[5:]):
-                    self._idle_fired[event] = now
-                    steps += self.fire(event, now=now)
+            if self._timer_due(event, now, wall):
+                steps += self.fire(event, now=now)
         return steps
+
+    def _timer_due(self, event: str, now: float, wall: datetime) -> bool:
+        """Whether a timed ``event`` is due; if so it counts as fired from now on."""
+        kind, _, value = event.partition(":")
+        if kind == "every":
+            period = float(value)
+            due = period > 0 and now - self._every.setdefault(event, now) >= period
+            if due:
+                self._every[event] = now
+            return due
+        if kind == "at":
+            key = (event, wall.strftime("%Y-%m-%d"))
+            due = wall.strftime("%H:%M") == value and key not in self._fired_at
+            if due:
+                self._fired_at.add(key)
+            return due
+        if kind == "idle":
+            # Counted per event, so a short idle rule cannot keep a long one
+            # from ever being due. Each repeats at its own interval.
+            due = now - self._idle_fired.get(event, self._last_activity) >= float(value)
+            if due:
+                self._idle_fired[event] = now
+            return due
+        return False
 
     def simulate(self, events: list[tuple[float, str]]) -> list[TraceEntry]:
         """Preview: run ``(seconds, event)`` pairs on a copy of the timing state
@@ -418,18 +460,25 @@ def overview(behaviors, *, hit_areas=(), hotkeys=None, music_enabled=False) -> l
     notes = []
     rules = (behaviors or {}).get("rules", []) if isinstance(behaviors, dict) else []
     bindings = dict(hotkeys or {})
-    clashes = find_conflicts(bindings)
+    clashing = {action for actions in find_conflicts(bindings).values() for action in actions}
     for rule in rules:
         event = str(rule.get("on", ""))
-        rule_id = rule.get("id", "?")
-        if event.startswith("click:") and event != "click:*" and event[6:] not in hit_areas:
-            notes.append(f"{rule_id}: no hit area {event[6:]!r} on this rig")
-        if event.startswith("hotkey:"):
-            action = event[7:]
-            if action not in bindings:
-                notes.append(f"{rule_id}: hotkey action {action!r} has no key")
-            elif any(action in actions for actions in clashes.values()):
-                notes.append(f"{rule_id}: the key for {action!r} clashes with another action")
-        if event == "beat" and not music_enabled:
-            notes.append(f"{rule_id}: music rhythm is off, so 'beat' never fires")
+        area = _named_area(event)
+        note = ""
+        if area is not None and area not in hit_areas:
+            note = f"no hit area {area!r} on this rig"
+        elif event.startswith("hotkey:"):
+            note = _hotkey_note(event.removeprefix("hotkey:"), bindings, clashing)
+        elif event == "beat" and not music_enabled:
+            note = "music rhythm is off, so 'beat' never fires"
+        if note:
+            notes.append(f"{rule.get('id', '?')}: {note}")
     return notes
+
+
+def _hotkey_note(action: str, bindings: dict, clashing: Collection[str]) -> str:
+    if action not in bindings:
+        return f"hotkey action {action!r} has no key"
+    if action in clashing:
+        return f"the key for {action!r} clashes with another action"
+    return ""

@@ -49,7 +49,7 @@ class PuppetCanvasViewMixin:
             (self.width(), self.height()), self._document.size,
         )
 
-    def wheelEvent(self, event: QWheelEvent) -> None:   # pragma: no cover - Qt UI
+    def wheelEvent(self, event: QWheelEvent) -> None:   # pragma: no cover  # NOSONAR - Qt override
         delta = event.angleDelta().y()
         if delta == 0:
             return

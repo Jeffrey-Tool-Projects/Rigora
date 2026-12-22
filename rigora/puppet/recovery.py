@@ -12,12 +12,14 @@ import zipfile
 
 from rigora.puppet.document import PuppetDocument
 from rigora.puppet.document_io import load_puppet, to_zip_bytes
-from rigora.puppet.document_session import DocumentSession
+from rigora.puppet.document_session import EDIT_LABEL, DocumentSession
 from rigora.puppet.format_values import DAMAGED_ARCHIVE_ERRORS
 from rigora.system.atomic_write import replace_atomically
 
 
 logger = logging.getLogger("rigora.puppet.recovery")
+
+_OWNER_LOCK = "owner.lock"
 
 
 def _lock(stream, *, release: bool = False) -> None:
@@ -43,7 +45,7 @@ class RecoveryStore:
         self.root = root
         self.directory = root / uuid4().hex
         self.directory.mkdir(parents=True)
-        self._owner = (self.directory / "owner.lock").open("w+b")
+        self._owner = (self.directory / _OWNER_LOCK).open("w+b")
         self._owner.write(b"1")
         self._owner.flush()
         _lock(self._owner)
@@ -52,7 +54,7 @@ class RecoveryStore:
     def write(self, session: DocumentSession) -> Path | None:
         if session.document is None or not session.dirty:
             return None
-        session.checkpoint("Edit document")
+        session.checkpoint(EDIT_LABEL)
         target = self.directory / f"{session.revision.document_id}.puppet"
         if self._written_revision == session.revision and target.exists():
             return target
@@ -76,7 +78,7 @@ class RecoveryStore:
             if not folder.is_dir() or folder == self.directory:
                 continue
             try:
-                with (folder / "owner.lock").open("r+b") as owner:
+                with (folder / _OWNER_LOCK).open("r+b") as owner:
                     _lock(owner)
                     try:
                         self._read_candidates(folder, found, errors)
@@ -119,7 +121,7 @@ class RecoveryStore:
         if any(self.directory.glob("*.puppet")):
             return
         try:
-            (self.directory / "owner.lock").unlink(missing_ok=True)
+            (self.directory / _OWNER_LOCK).unlink(missing_ok=True)
             self.directory.rmdir()
         except OSError as exc:
             logger.debug("recovery folder %s stays: %s", self.directory, exc)

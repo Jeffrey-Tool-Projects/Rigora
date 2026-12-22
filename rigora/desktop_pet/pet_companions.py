@@ -137,7 +137,7 @@ class CompanionManager(QObject):
         return started
 
     def shutdown(self) -> None:
-        for pet_id in list(self.windows):
+        for pet_id in self.windows.copy():
             self.stop(pet_id, remember=False)
 
     # ---- layouts and screens -------------------------------------------------
@@ -157,9 +157,8 @@ class CompanionManager(QObject):
 
     def restore_layout(self, name: str) -> list[str]:
         running = set(pet_roster.restore_layout(name))
-        for pet_id in list(self.windows):
-            if pet_id not in running:
-                self.stop(pet_id)
+        for pet_id in [pet_id for pet_id in self.windows if pet_id not in running]:
+            self.stop(pet_id)
         for pet_id in running - {pet_settings.DEFAULT_PET_ID}:
             window = self.windows.get(pet_id) or self.start(pet_id)
             self._place(pet_id, window, pet_settings.load(pet_id)["position"])

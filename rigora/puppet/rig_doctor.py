@@ -22,7 +22,7 @@ from rigora.puppet.auto_rig_detect import (
     detect_mouth_variant,
 )
 from rigora.puppet.bone_weights import needs_repair, normalize_drawable_weights
-from rigora.puppet.document import PuppetDocument
+from rigora.puppet.document import Drawable, PuppetDocument
 from rigora.puppet.mesh_repair import repair_mesh
 from rigora.puppet.rig_repair import RigRepairReport, _repair_drawable_mesh
 from rigora.puppet.symmetrize import auto_mirror_pair, mirror_id
@@ -174,22 +174,25 @@ def _apply_one(document: PuppetDocument, finding_id: str) -> bool:
     return False
 
 
+def _drawable_changes(before: Drawable, after: Drawable) -> list[str]:
+    notes = []
+    if len(before.vertices) != len(after.vertices):
+        notes.append(f"vertices {len(before.vertices)}→{len(after.vertices)}")
+    if len(before.indices) != len(after.indices):
+        notes.append(f"triangles {len(before.indices) // 3}→{len(after.indices) // 3}")
+    if before.bone_weights != after.bone_weights:
+        notes.append("weights normalised")
+    if before.opacity_keys != after.opacity_keys:
+        notes.append("opacity keys added")
+    return notes
+
+
 def _diff(before: PuppetDocument, after: PuppetDocument) -> tuple[dict, dict]:
     old = {d.id: d for d in before.drawables}
     changed = {}
     for drawable in after.drawables:
         previous = old.get(drawable.id)
-        if previous is None:
-            continue
-        notes = []
-        if len(previous.vertices) != len(drawable.vertices):
-            notes.append(f"vertices {len(previous.vertices)}→{len(drawable.vertices)}")
-        if len(previous.indices) != len(drawable.indices):
-            notes.append(f"triangles {len(previous.indices) // 3}→{len(drawable.indices) // 3}")
-        if previous.bone_weights != drawable.bone_weights:
-            notes.append("weights normalised")
-        if previous.opacity_keys != drawable.opacity_keys:
-            notes.append("opacity keys added")
+        notes = [] if previous is None else _drawable_changes(previous, drawable)
         if notes:
             changed[drawable.id] = ", ".join(notes)
     added = {}

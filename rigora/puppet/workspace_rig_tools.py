@@ -39,7 +39,7 @@ class PuppetRigToolsMixin:
     def _apply_rig_edit(self, label: str, edit) -> object:
         """Run ``edit`` in one transaction; report ``ValueError`` without changes."""
         if self.session.document is None:
-            self._announce("puppet_rig_no_doc", "Open a puppet first.")
+            self._announce_no_document()
             return None
         self._begin_document_work()
         return run_document_edit(self, label, edit)
@@ -106,7 +106,7 @@ class PuppetRigToolsMixin:
         from rigora.puppet.physics_tools import default_preset_store
         document = self._canvas.document()
         if document is None:
-            self._announce("puppet_rig_no_doc", "Open a puppet first.")
+            self._announce_no_document()
             return False
         dialog = PhysicsDialog(self, document, default_preset_store())
         accepted = self._run_rig_dialog(dialog)
@@ -148,7 +148,7 @@ class PuppetRigToolsMixin:
         from rigora.puppet.rig_doctor_dialog import RigDoctorDialog
         document = self._canvas.document()
         if document is None:
-            self._announce("puppet_rig_no_doc", "Open a puppet first.")
+            self._announce_no_document()
             return False
         findings = diagnose(document)
         if not findings:
@@ -176,7 +176,7 @@ class PuppetRigToolsMixin:
         from rigora.puppet.part_template_dialog import PartTemplateDialog
         document = self._canvas.document()
         if document is None:
-            self._announce("puppet_rig_no_doc", "Open a puppet first.")
+            self._announce_no_document()
             return False
         dialog = PartTemplateDialog(self, document)
         accepted = self._run_rig_dialog(dialog)

@@ -188,6 +188,27 @@ def smooth_weights(
     return targets
 
 
+def _mirror_source(points: np.ndarray, sources: np.ndarray, index: int, axis_x: float,
+                   tolerance: float) -> int | None:
+    """The source vertex nearest the mirror image of ``index``, within ``tolerance``."""
+    reflected = np.array([2.0 * axis_x - points[index, 0], points[index, 1]])
+    distances = np.hypot(*(points[sources] - reflected).T)
+    best = int(np.argmin(distances))
+    if distances[best] > tolerance or sources[best] == index:
+        return None
+    return int(sources[best])
+
+
+def _copy_mirrored(weights: dict[str, list[float]], renamed: dict[str, str], source: int,
+                   index: int) -> None:
+    """Give vertex ``index`` the weights of ``source`` under the mirrored bone ids."""
+    snapshot = {bone: weights[bone][source] for bone in renamed}
+    for values in weights.values():
+        values[index] = 0.0
+    for bone, value in snapshot.items():
+        weights[renamed[bone]][index] += value
+
+
 def mirror_weights(
     drawable: Drawable, axis_x: float, *, source_side: str = "left",
     locked: Iterable[int] = (), tolerance: float = 2.0,
@@ -216,20 +237,10 @@ def mirror_weights(
     for index in np.flatnonzero(~on_source):
         if index in locked_set:
             continue
-        reflected = np.array([2.0 * axis_x - points[index, 0], points[index, 1]])
-        distances = np.hypot(*(points[sources] - reflected).T)
-        best = int(np.argmin(distances))
-        if distances[best] > tolerance:
-            continue
-        source = int(sources[best])
-        if source == index:
-            continue
-        snapshot = {bone: weights[bone][source] for bone in renamed}
-        for bone in weights:
-            weights[bone][index] = 0.0
-        for bone, value in snapshot.items():
-            weights[renamed[bone]][index] += value
-        changed.append(int(index))
+        source = _mirror_source(points, sources, index, axis_x, tolerance)
+        if source is not None:
+            _copy_mirrored(weights, renamed, source, index)
+            changed.append(int(index))
     original = set(drawable.bone_weights or {})
     drawable.bone_weights = {b: w for b, w in weights.items() if b in original or any(w)}
     return changed

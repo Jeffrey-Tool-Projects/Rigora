@@ -42,6 +42,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import math
 import time
 from typing import TYPE_CHECKING
 
@@ -51,6 +52,7 @@ from rigora.puppet.live_service import ToggledService
 from rigora.system.local_origin import is_allowed_origin
 
 if TYPE_CHECKING:
+    from rigora.puppet.document import PuppetDocument
     from rigora.puppet.canvas import PuppetCanvas
 
 logger = logging.getLogger("rigora.puppet.vts_api")
@@ -281,34 +283,12 @@ class VTubeStudioHandler:
 
     def _plan_injection(self, values: list, mode: str) -> tuple[dict, dict | None]:
         """Validate every entry first so a request applies all or nothing."""
-        import math
         doc = self._canvas.document()
         current = self._canvas.parameter_values()
-        planned: dict[str, float] = {}
-        for entry in values:
-            param_id = entry.get("id") or entry.get("name") if isinstance(entry, dict) else None
-            param = doc.parameter(param_id) if doc is not None and isinstance(
-                param_id, str) else None
-            if param is None:
-                return {}, {"errorID": vs.ERR_INJECT_PARAM_NOT_FOUND,
-                            "message": f"unknown parameter {param_id!r}"}
-            try:
-                value = float(entry.get("value"))
-                weight = float(entry.get("weight", 1.0))
-            except (TypeError, ValueError, OverflowError):
-                return {}, {"errorID": vs.ERR_INJECT_VALUE_INVALID,
-                            "message": f"{param_id}: value must be a number"}
-            if not math.isfinite(value):
-                return {}, {"errorID": vs.ERR_INJECT_VALUE_INVALID,
-                            "message": f"{param_id}: value must be finite"}
-            if not (math.isfinite(weight) and 0.0 <= weight <= 1.0):
-                return {}, {"errorID": vs.ERR_INJECT_WEIGHT_INVALID,
-                            "message": f"{param_id}: weight must be 0..1"}
-            base = float(current.get(param_id, param.default))
-            target = base + value if mode == "add" else value
-            blended = base + (target - base) * weight
-            planned[param_id] = min(param.max, max(param.min, blended))
-        return planned, None
+        try:
+            return dict(_planned_value(entry, doc, current, mode) for entry in values), None
+        except _RefusedValueError as exc:
+            return {}, {"errorID": exc.error_id, "message": str(exc)}
 
     # ---- helpers -------------------------------------------------------
 
@@ -334,6 +314,37 @@ class VTubeStudioHandler:
             request_id, "APIError",
             {"errorID": 1, "message": f"{error_kind}: {reason}"},
         )
+
+
+class _RefusedValueError(ValueError):
+    """An injected value that cannot be used, with the protocol's error id."""
+
+    def __init__(self, error_id: int, message: str) -> None:
+        super().__init__(message)
+        self.error_id = error_id
+
+
+def _planned_value(entry: object, doc: PuppetDocument | None, current: dict[str, float],
+                   mode: str) -> tuple[str, float]:
+    """The parameter an entry of an injection request names, and its new value."""
+    param_id = entry.get("id") or entry.get("name") if isinstance(entry, dict) else None
+    param = doc.parameter(param_id) if doc is not None and isinstance(param_id, str) else None
+    if param is None:
+        raise _RefusedValueError(vs.ERR_INJECT_PARAM_NOT_FOUND, f"unknown parameter {param_id!r}")
+    try:
+        value = float(entry.get("value"))
+        weight = float(entry.get("weight", 1.0))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise _RefusedValueError(vs.ERR_INJECT_VALUE_INVALID,
+                                 f"{param_id}: value must be a number") from exc
+    if not math.isfinite(value):
+        raise _RefusedValueError(vs.ERR_INJECT_VALUE_INVALID, f"{param_id}: value must be finite")
+    if not (math.isfinite(weight) and 0.0 <= weight <= 1.0):
+        raise _RefusedValueError(vs.ERR_INJECT_WEIGHT_INVALID, f"{param_id}: weight must be 0..1")
+    base = float(current.get(param_id, param.default))
+    target = base + value if mode == "add" else value
+    blended = base + (target - base) * weight
+    return param_id, min(param.max, max(param.min, blended))
 
 
 _MESSAGE_HANDLERS = {

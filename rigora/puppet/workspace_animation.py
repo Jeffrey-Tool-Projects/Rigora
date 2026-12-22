@@ -24,7 +24,7 @@ class PuppetAnimationMixin:
 
     def _animation_edit(self, label: str, edit):
         if self.session.document is None:
-            self._announce("puppet_rig_no_doc", "Open a puppet first.")
+            self._announce_no_document()
             return None
         self._begin_document_work()
         return run_document_edit(self, label, edit)
@@ -84,7 +84,7 @@ class PuppetAnimationMixin:
         from rigora.puppet.composition_dialog import CompositionDialog
         document = self._canvas.document()
         if document is None:
-            self._announce("puppet_rig_no_doc", "Open a puppet first.")
+            self._announce_no_document()
             return False
         dialog = CompositionDialog(self, document)
         dialog.preview_requested = self.preview_composition
@@ -139,7 +139,7 @@ class PuppetAnimationMixin:
         from rigora.puppet.export_dialog import ExportDialog
         document = self._canvas.document()
         if document is None:
-            self._announce("puppet_rig_no_doc", "Open a puppet first.")
+            self._announce_no_document()
             return
         dialog = ExportDialog(self, document, self.export_queue(), self.queue_export)
         self._run_animation_dialog(dialog)
