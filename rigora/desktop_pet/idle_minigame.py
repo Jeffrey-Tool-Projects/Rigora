@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from rigora.puppet.input_arbitration import submit_values
 from rigora.puppet.standard_params import (
     PARAM_ANGLE_X,
     PARAM_ANGLE_Y,
@@ -242,7 +243,7 @@ class IdleMinigameDriver(QObject):
         canvas_values = self._canvas.parameter_values()
         batch = {pid: v for pid, v in targets.items() if pid in canvas_values}
         if batch:
-            self._canvas.set_parameter_values(batch)
+            submit_values(self._canvas, "idle", batch)
 
     def _fire_stage_motion(self, stage: IdleStage) -> None:
         """Play the Yawn / Sleep group once per stage entry. The
@@ -275,4 +276,4 @@ class IdleMinigameDriver(QObject):
             if pid in canvas_values
         }
         if batch:
-            self._canvas.set_parameter_values(batch)
+            submit_values(self._canvas, "idle", batch)

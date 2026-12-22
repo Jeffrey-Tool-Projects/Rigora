@@ -21,6 +21,7 @@ from rigora.desktop_pet import pet_roster
 from rigora.desktop_pet import settings as pet_settings
 from rigora.desktop_pet.pet_companions import CompanionManager
 from rigora.desktop_pet.pet_workspace_toggles import _tr
+from rigora.gui.file_filters import translated_filter
 
 logger = logging.getLogger(__name__)
 STATS_REFRESH_MS = 2000
@@ -32,6 +33,7 @@ class PetWorkspaceCharactersMixin:
         self._companions = CompanionManager(primary=lambda: self._pet_window,
                                             screens=collect_screens, parent=self)
         self._companions.changed.connect(self._refresh_characters)
+        self._companions.rig_failed.connect(lambda _pet_id, path: self._report_load_failure(path))
         self._screen_watcher = None
 
     def _build_characters_group(self) -> QGroupBox:
@@ -136,8 +138,9 @@ class PetWorkspaceCharactersMixin:
             interval=f"{stats['frame_interval_ms']} ms" if stats["frame_interval_ms"] else "—",
             **{k: v for k, v in stats.items() if k not in ("frame_interval_ms",)}))
         state, detail = window._llm.status()   # noqa: SLF001
-        self._llm_status.setText(_tr("desktop_pet_llm_status", "Dialogue: {state} {detail}")
-                                 .format(state=state, detail=detail))
+        self._llm_status.setText(
+            _tr("desktop_pet_llm_status", "Dialogue: {state} {detail}")
+            .format(state=_tr(f"desktop_pet_llm_state_{state}", state), detail=detail))
         self._llm_keep.blockSignals(True)
         self._llm_keep.setChecked(window._llm.keeps_history())   # noqa: SLF001
         self._llm_keep.blockSignals(False)
@@ -154,8 +157,9 @@ class PetWorkspaceCharactersMixin:
         source = self._selected_character()
         try:
             pet_roster.add_character(name, copy_from=source)
-        except ValueError as exc:
-            self._set_status_text(str(exc))
+        except ValueError:
+            self._set_status_text(_tr("desktop_pet_character_limit", "At most {count} characters.")
+                                  .format(count=pet_roster.MAX_CHARACTERS))
         self._refresh_characters()
 
     def _remove_character(self) -> None:
@@ -188,18 +192,24 @@ class PetWorkspaceCharactersMixin:
                                         [c.name for c in others], 0, False)
         if ok:
             source = next(c.id for c in others if c.name == name)
-            pet_roster.copy_settings(source, target)
+            self._companions.copy_settings(source, target)
             self._refresh_characters()
 
     def _change_character_rig(self) -> None:
         pet_id = self._selected_character()
         if not pet_id:
             return
-        path, _ = QFileDialog.getOpenFileName(self, _tr("desktop_pet_character_rig",
-                                                        "Change rig…"), "", "Puppet (*.puppet)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, _tr("desktop_pet_character_rig", "Change rig…"), "",
+            translated_filter("file_filter_puppet", "Puppet files", ("puppet",)))
         if path:
-            self._companions.change_rig(pet_id, path)
+            if not self._companions.change_rig(pet_id, path):
+                self._report_load_failure(path)
             self._refresh_characters()
+
+    def _report_load_failure(self, path: str) -> None:
+        self._set_status_text(
+            _tr("desktop_pet_load_failed", "Failed to load {path}").format(path=path))
 
     def _change_character_script(self) -> None:
         pet_id = self._selected_character()
@@ -207,7 +217,7 @@ class PetWorkspaceCharactersMixin:
             return
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("desktop_pet_character_script", "Change script…"), "",
-            "Pet script (*.petscript.json *.json)")
+            translated_filter("file_filter_pet_script", "Pet script", ("petscript.json", "json")))
         if path and not self._companions.change_script(pet_id, path):
             self._set_status_text(_tr("desktop_pet_script_invalid",
                                       "The script was not loaded; see the log for where "
@@ -216,8 +226,13 @@ class PetWorkspaceCharactersMixin:
     def _save_layout(self) -> None:
         name, ok = QInputDialog.getText(self, _tr("desktop_pet_layout_save", "Save layout…"),
                                         _tr("desktop_pet_character_name", "Name:"))
-        if ok and name.strip():
+        if not ok or not name.strip():
+            return
+        try:
             self._companions.save_layout(name)
+        except ValueError:
+            self._set_status_text(_tr("desktop_pet_layout_limit", "At most {count} layouts.")
+                                  .format(count=pet_roster.MAX_LAYOUTS))
 
     def _restore_layout(self) -> None:
         names = pet_roster.layout_names()

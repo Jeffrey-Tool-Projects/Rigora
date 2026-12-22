@@ -104,7 +104,8 @@ with conditions and actions — that the script editor checks and previews
 before they run. The [desktop companions guide]({{ '/desktop-companions/' | relative_url }})
 covers characters, behavior rules, the local LLM, monitors and resource use.
 
-Global hotkeys need the `hotkeys` extra. System tray availability and desktop
+Global hotkeys need the `hotkeys` extra. Each is one key press, with or without
+modifiers, and once enabled they work again after a restart. System tray availability and desktop
 window behavior depend on the operating system and desktop session.
 
 ## Read the detailed workflows

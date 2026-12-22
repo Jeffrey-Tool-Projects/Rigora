@@ -141,8 +141,8 @@ When several inputs drive the same parameter, one of them controls it
 at a time. A higher source takes over at once; a lower one waits until
 the owner has stopped writing for a quarter of a second (a second for
 a slider you dragged). The order is: slider you are dragging → VTS
-plug-in → playing motion → webcam → microphone → auto-blink → mouse →
-idle. So a playing motion wins over the webcam, and webcam eye tracking
+plug-in → playing motion → webcam → microphone → auto-blink → music
+rhythm (desktop pets) → mouse → idle. So a playing motion wins over the webcam, and webcam eye tracking
 suppresses auto-blink. **Live > Input sources…** shows, for every
 parameter, which source controls it right now and which expressions
 are layered on top.

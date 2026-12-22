@@ -105,6 +105,26 @@ release.
   added layers.
 - PSD import clipped a layer to the wrong one when its base had no pixels, and
   showed the layers of a hidden group whose name is blank.
+- Desktop pets:
+  - A drag ended as a click, so *Land* motions and the drop sound never played;
+    a shaky click no longer moves the pet.
+  - Global hotkeys stayed off after a restart, and one key such as Page Up or
+    Delete turned all of them off. Keys that cannot be used are now refused.
+  - Clicking the desktop hid the pet, and with display scaling a full-screen
+    program did not.
+  - A pet hanging over the edge of its monitor jumped to the primary one;
+    dragging and resizing now remember the place for later screen changes.
+  - A hidden pet, or one never shown, went on animating.
+  - Settings changed elsewhere were lost at the next toggle, copied settings
+    did not reach a running character, and a removed hotkey or sound came back.
+  - Script rules: `start` was skipped for the script restored at launch, one
+    idle rule could keep a longer one from ever running, music counted as
+    activity, and states and actions around a `wait` changed at the wrong time.
+  - Rigs, scripts and layouts that could not be loaded or saved are reported,
+    and restoring a layout also moves the main character.
+  - The idle minigame and music rhythm no longer fight the other inputs.
+  - A damaged settings file or an unexpected answer from the language model
+    server no longer breaks the pet or leaves *checking* on screen.
 - A failed start left the microphone, the NDI runtime or a VTS API server
   object open.
 - Several unit-test stand-ins and native-only tests that had drifted from the

@@ -9,6 +9,8 @@ exercised only via the ``visibility_changed`` signal contract.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from rigora.desktop_pet.pet_workspace import PetWorkspace
@@ -174,9 +176,11 @@ def test_attach_tray_stores_reference(qapp):
     reference for later mirroring; no behaviour change here."""
     ws = PetWorkspace()
     try:
-        sentinel = object()
-        ws.attach_tray(sentinel)
-        assert ws._tray is sentinel   # noqa: SLF001
+        seen = []
+        tray = SimpleNamespace(sync_visibility=seen.append, sync_click_through=seen.append)
+        ws.attach_tray(tray)
+        assert ws._tray is tray   # noqa: SLF001
+        assert seen == [False, False]       # starts with what the pet shows now
     finally:
         ws.deleteLater()
 

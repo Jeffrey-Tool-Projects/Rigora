@@ -76,7 +76,7 @@ class PetWorkspaceTogglesMixin:
 
     def _on_opacity_changed(self, percent: int) -> None:
         value = max(10, min(100, int(percent))) / 100.0
-        self._opacity_label.setText(f"{int(value * 100)}%")
+        self._opacity_label.setText(f"{round(value * 100)}%")
         self._ensure_pet_window().set_pet_opacity(value)
 
     def _on_snap_changed(self, px: int) -> None:
@@ -84,6 +84,7 @@ class PetWorkspaceTogglesMixin:
 
     def _on_size_changed(self, preset: str) -> None:
         if self._pet_window is None:
+            pet_settings.update(size_preset=preset)     # the size it will be created with
             return
         self._pet_window.set_size_preset(preset)
 

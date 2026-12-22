@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
 
 if TYPE_CHECKING:
     from PySide6.QtCore import QRect
@@ -34,6 +33,10 @@ fullscreen toggles are user-driven (Alt+Tab / F11 / start a
 game), not 60 fps events."""
 
 _OS_NAME = platform.system()
+
+# The Windows desktop itself: these cover the screen and become the foreground
+# window whenever the user clicks the wallpaper.
+_DESKTOP_CLASSES = frozenset({"Progman", "WorkerW"})
 
 
 class FullscreenDetector(QObject):
@@ -57,9 +60,9 @@ class FullscreenDetector(QObject):
     ) -> None:
         super().__init__(parent)
         # ``screen_getter`` returns the screen rect to compare
-        # against — the pet window passes its current
-        # ``screen().geometry()`` so multi-monitor setups only
-        # hide when fullscreen is on the SAME screen as the pet.
+        # against, in physical pixels like the window rects — the
+        # pet window passes the screen it is on, so multi-monitor
+        # setups only hide when fullscreen is on the SAME screen.
         self._screen_getter = screen_getter
         self._is_fullscreen = False
         self._timer = QTimer(self)
@@ -139,6 +142,10 @@ def _windows_foreground_rect():   # pragma: no cover - Windows-only
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return None
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(hwnd, name, len(name))
+    if name.value in _DESKTOP_CLASSES:
+        return None
     rect = wintypes.RECT()
     if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
         return None
@@ -153,14 +160,3 @@ __all__ = [
     "POLL_INTERVAL_MS",
     "FullscreenDetector",
 ]
-
-
-def _qt_screens_geometry():
-    """Convenience for callers that need the full multi-screen
-    bounding rect — useful for "is the active window covering
-    EVERY screen?" detection. Currently unused but kept exported
-    so future heuristics can grab it without touching Qt."""
-    screens = QGuiApplication.screens()
-    if not screens:
-        return None
-    return [s.geometry() for s in screens]

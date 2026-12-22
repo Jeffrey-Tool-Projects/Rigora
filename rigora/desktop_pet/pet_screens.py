@@ -57,6 +57,17 @@ def from_relative(relative: tuple[float, float], width: int, height: int,
     return area.x + round(fx * free_w), area.y + round(fy * free_h)
 
 
+def placement_fields(rect: Rect, screens: list[ScreenInfo]) -> dict:
+    """The settings that remember where a character with geometry ``rect`` stands."""
+    fields: dict = {"position": [rect.x, rect.y]}
+    best = recover(rect, screens)
+    if best is not None:
+        screen = next(s for s in screens if s.name == best.screen)
+        fields["screen_name"] = screen.name
+        fields["relative_position"] = list(relative_position(rect, screen))
+    return fields
+
+
 def _clamp(rect: Rect, screen: ScreenInfo) -> tuple[int, int]:
     area = screen.available
     x = min(max(rect.x, area.x), max(area.x, area.right - rect.w))

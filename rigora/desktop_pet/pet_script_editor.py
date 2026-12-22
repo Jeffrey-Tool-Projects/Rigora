@@ -103,7 +103,7 @@ class PetScriptEditorDialog(QDialog):
         tod_widget = QWidget()
         tod_layout = QVBoxLayout(tod_widget)
         for band in TIME_OF_DAY_BANDS:
-            tod_layout.addWidget(QLabel(band.title() + ":"))
+            tod_layout.addWidget(QLabel(_tr(f"desktop_pet_editor_band_{band}", band.title() + ":")))
             editor = _StringListEditor(
                 initial=list(script.time_of_day_greetings.get(band, [])),
             )

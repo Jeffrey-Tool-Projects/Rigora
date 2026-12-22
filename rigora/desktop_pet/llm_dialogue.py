@@ -32,6 +32,7 @@ import urllib.error
 
 from PySide6.QtCore import QObject, Signal
 
+from rigora.i18n.language_wrapper import language_wrapper
 from rigora.system.local_llm import get_json, post_json, validate_base_url
 
 logger = logging.getLogger("rigora.desktop_pet.llm_dialogue")
@@ -216,7 +217,7 @@ class LlmDialogueClient(QObject):
     def cancel(self) -> None:
         """Drop the reply of any request still running (R5.5)."""
         self._generation += 1
-        if self.state == STATE_WAITING:
+        if self.busy():
             self._set_status(STATE_CANCELLED)
 
     def busy(self) -> bool:
@@ -232,19 +233,21 @@ class LlmDialogueClient(QObject):
     def _run_check(self, generation: int) -> None:
         try:
             data = get_json(self._base_url.rstrip("/") + "/api/tags", timeout=self._timeout_s)
-        except (OSError, ValueError) as exc:
+            names = {m.get("name") for m in data.get("models") or [] if isinstance(m, dict)}
+        except Exception as exc:   # noqa: BLE001 - whatever answered is not a usable server
+            logger.info("llm connection check: %s", exc)
             if generation == self._generation:
                 self._set_status(STATE_OFFLINE, str(exc))
             return
-        names = {m.get("name") for m in data.get("models", []) if isinstance(m, dict)} \
-            if isinstance(data, dict) else set()
         if generation != self._generation:
             return
         self._failures, self._offline_until = 0, 0.0
         if self._model in names or f"{self._model}:latest" in names:
             self._set_status(STATE_OK, self._model)
         else:
-            self._set_status(STATE_ERROR, f"model {self._model} is not installed")
+            self._set_status(STATE_ERROR, language_wrapper.language_word_dict.get(
+                "desktop_pet_llm_no_model", "Model {model} is not installed",
+            ).format(model=self._model))
 
     def shutdown(self) -> None:
         """Mark the client dead so a request still blocked in ``urlopen`` drops
@@ -324,10 +327,10 @@ class LlmDialogueClient(QObject):
         self._safe_fail(message)
 
     def _run_request(self, prompt: str, generation: int | None = None) -> None:
-        generation = self._generation if generation is None else generation
         """Worker-thread body. Catches every exception and routes
         it through :attr:`request_failed` so a misbehaving LLM
         can't take the GUI thread down with it."""
+        generation = self._generation if generation is None else generation
         url = self._base_url.rstrip("/") + "/api/generate"
         payload = {"model": self._model, "prompt": prompt, "stream": False}
         try:

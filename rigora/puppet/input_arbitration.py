@@ -18,6 +18,7 @@ Default order, highest first::
     webcam (face tracking)                   50
     mic (lip-sync)                           40
     blink (auto-blink)                       30
+    music (sway to the system audio)         25
     mouse (cursor / drag gaze)               20
     idle (idle sway and breathing)           10
 
@@ -33,7 +34,7 @@ from dataclasses import dataclass
 
 DEFAULT_PRIORITIES: dict[str, int] = {
     "manual": 100, "external": 80, "motion": 70, "webcam": 50, "mic": 40,
-    "blink": 30, "mouse": 20, "idle": 10,
+    "blink": 30, "music": 25, "mouse": 20, "idle": 10,
 }
 DEFAULT_HOLD = 0.25
 MANUAL_HOLD = 1.0
@@ -44,6 +45,7 @@ SOURCE_LABELS: dict[str, tuple[str, str]] = {
     "webcam": ("puppet_input_source_webcam", "Webcam"),
     "mic": ("puppet_input_source_mic", "Microphone"),
     "blink": ("puppet_input_source_blink", "Auto-blink"),
+    "music": ("puppet_input_source_music", "Music rhythm"),
     "mouse": ("puppet_input_source_mouse", "Mouse"),
     "idle": ("puppet_input_source_idle", "Idle"),
 }

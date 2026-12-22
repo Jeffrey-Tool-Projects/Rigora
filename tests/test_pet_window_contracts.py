@@ -226,7 +226,8 @@ def _write_script(path: Path) -> Path:
 
 def test_load_script_file_success(tmp_path):
     engine = _Engine()
-    host = _host("load_script_file", _script_engine=engine, _persist=_RecordingPersist())
+    host = _host("load_script_file", "_restart_behaviors", _script_engine=engine,
+                 _persist=_RecordingPersist())
     path = _write_script(tmp_path / "a.petscript.json")
     assert host.load_script_file(path) is True
     assert len(engine.scripts) == 1
@@ -245,7 +246,8 @@ def test_load_script_file_failure_logs(tmp_path, caplog):
 
 def test_reset_script_to_default_and_engine_accessor():
     engine = _Engine()
-    host = _host("reset_script_to_default", "script_engine", _script_engine=engine,
+    host = _host("reset_script_to_default", "script_engine", "_restart_behaviors",
+                 _script_engine=engine,
                  _persist=_RecordingPersist())
     host.reset_script_to_default()
     assert isinstance(engine.scripts[0], PetScript)
@@ -445,14 +447,14 @@ def test_apply_expression_toggles():
 def test_persist_writes_own_slot_and_emits(monkeypatch):
     writes: list = []
     monkeypatch.setattr(pet_settings, "update", lambda pid, **f: writes.append((pid, f)))
+    stored = {"p2": {"drivers": {"auto_blink": True}}}
+    monkeypatch.setattr(pet_settings, "load", stored.__getitem__)
     host = _host("_persist", "persist", "persist_driver", "_persist_driver", "setting",
-                 "pet_id", _pet_id="p2", setting_changed=_Signal(),
-                 _settings={"drivers": {"auto_blink": True}})
+                 "pet_id", _pet_id="p2", setting_changed=_Signal())
     host.persist(a=1, b=2)
     assert writes == [("p2", {"a": 1, "b": 2})]
     assert host.setting_changed.emitted == [("a", 1), ("b", 2)]
     host.persist_driver("mouse_gaze", 1)
-    assert host._settings["drivers"] == {"auto_blink": True, "mouse_gaze": True}
     assert writes[-1] == ("p2", {"drivers": {"auto_blink": True, "mouse_gaze": True}})
     assert host.setting("missing", 7) == 7
     assert host.pet_id() == "p2"
@@ -621,7 +623,9 @@ def test_set_size_preset_keeps_centre_and_snaps(qapp):
         assert (widget.width(), widget.height()) == pet_window.SIZE_PRESETS["small"]
         assert abs(widget.geometry().center().x() - centre.x()) <= 1
         assert snaps == [1]
-        assert host._persist.fields == [{"size_preset": "small"}]
+        (saved,) = host._persist.fields
+        assert saved["size_preset"] == "small"
+        assert saved["position"] == [widget.x(), widget.y()]    # the corner moved too
     finally:
         widget.deleteLater()
 

@@ -207,6 +207,7 @@ class BehaviorEngine:
         self._runs: dict[str, list[float]] = {}
         self._every: dict[str, float] = {}
         self._fired_at: set[tuple[str, str]] = set()
+        self._idle_fired: dict[str, float] = {}
         self._pending_states: list[tuple[float, str]] = []
         self._last_activity = self._clock()
         self.halted = False
@@ -223,18 +224,22 @@ class BehaviorEngine:
 
     def resume(self) -> None:
         self.halted = False
-        self._last_activity = self._clock()
+        self._note_activity(self._clock())
 
     # ---- running -------------------------------------------------------------
 
     def fire(self, event: str, *, now: float | None = None) -> list[Step]:
         """Handle one event and return the actions to perform, in order."""
         now = self._clock() if now is None else now
-        if not event.startswith(("every:", "at:", "idle:")):
-            self._last_activity = now
+        if event not in ("start", "beat") and not event.startswith(("every:", "at:", "idle:")):
+            self._note_activity(now)
         due = self._apply_due_states(now)
         budget = [MAX_STEPS]
         return due + self._fire(event, now, 0, budget, 0.0)
+
+    def _note_activity(self, now: float) -> None:
+        self._last_activity = now
+        self._idle_fired.clear()
 
     def _apply_due_states(self, now: float) -> list[Step]:
         """State changes that waited behind a ``wait`` and are now due."""
@@ -273,7 +278,7 @@ class BehaviorEngine:
                 delay += float(value)
                 continue
             steps.append(Step(kind, value, delay, rule_id))
-            if kind == "state" and delay > offset:
+            if kind == "state" and delay > 0:
                 self._pending_states.append((now + delay, value))
                 self._pending_states.sort()
             elif kind == "state" and value != self.state:
@@ -283,7 +288,8 @@ class BehaviorEngine:
                 steps += self._fire(value, now, depth + 1, budget, delay)
         self._log(now, event, rule_id, "ran", "", steps)
         if entered is not None:
-            steps += self._fire(f"state:{entered}", now, depth + 1, budget, delay)
+            # Entered before any wait, whatever this rule still waits for.
+            steps += self._fire(f"state:{entered}", now, depth + 1, budget, 0.0)
         return steps
 
     def _choose(self, event: str, now: float):
@@ -322,9 +328,9 @@ class BehaviorEngine:
                 wall.hour >= start or wall.hour <= end)
             if not inside:
                 return False, f"outside hours {start}–{end}"
-        if "weekdays" in when and wall.weekday() not in when["weekdays"]:
+        if when.get("weekdays") is not None and wall.weekday() not in when["weekdays"]:
             return False, "not on this weekday"
-        if "chance" in when and self._rng.random() >= float(when["chance"]):
+        if when.get("chance") is not None and self._rng.random() >= float(when["chance"]):
             return False, "chance roll failed"
         return True, ""
 
@@ -347,8 +353,11 @@ class BehaviorEngine:
                     self._fired_at.add(key)
                     steps += self.fire(event, now=now)
             elif event.startswith("idle:"):
-                if now - self._last_activity >= float(event[5:]):
-                    self._last_activity = now
+                # Counted per event, so a short idle rule cannot keep a long one
+                # from ever being due. Each repeats at its own interval.
+                since = self._idle_fired.get(event, self._last_activity)
+                if now - since >= float(event[5:]):
+                    self._idle_fired[event] = now
                     steps += self.fire(event, now=now)
         return steps
 

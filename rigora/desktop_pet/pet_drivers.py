@@ -57,6 +57,11 @@ class CanvasDriverController:
         self._host = host
         self._driver: object | None = None
 
+    @property
+    def driver(self) -> object | None:
+        """The driver, or ``None`` until it was first switched on."""
+        return self._driver
+
     def _build_driver(self) -> object:
         """Construct + wire the canvas driver. Called once, lazily."""
         raise NotImplementedError

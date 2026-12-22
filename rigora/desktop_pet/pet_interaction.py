@@ -76,6 +76,10 @@ class PetInteraction:
         self._dragging: bool = False
         self._drag_offset: QPoint = QPoint(0, 0)
         self._press_pos: QPoint | None = None
+        # Where the press was on the screen. The window follows the pointer, so
+        # only screen positions tell a drag from a click.
+        self._press_global: QPoint = QPoint(0, 0)
+        self._moved: bool = False
 
     # ---- drag-state accessors (test contract) ------------------
 
@@ -97,7 +101,7 @@ class PetInteraction:
         """Dispatch a canvas event. Returns ``True`` when the event was
         consumed (context menu) and should not propagate."""
         etype = event.type()
-        if etype == event.Type.MouseButtonPress:
+        if etype in (event.Type.MouseButtonPress, event.Type.MouseButtonDblClick):
             self._on_press(event)
         elif etype == event.Type.MouseMove:
             self._on_move(event)
@@ -120,57 +124,58 @@ class PetInteraction:
         if event.button() != Qt.MouseButton.LeftButton:
             return
         self._press_pos = event.position().toPoint()
+        self._press_global = event.globalPosition().toPoint()
+        self._moved = False
         host._notify_user_activity()   # noqa: SLF001
         if not host.anchor_locked():
             self._dragging = True
-            self._drag_offset = event.globalPosition().toPoint() - host.pos()
+            self._drag_offset = self._press_global - host.pos()
             host.canvas().setCursor(Qt.CursorShape.ClosedHandCursor)
-            host.play_random_motion_in_group(self.DRAG_MOTION_GROUP)
-            host._play_sfx(SFX_DRAG)   # noqa: SLF001
 
-    def _on_move(self, event: QMouseEvent) -> None:   # pragma: no cover - Qt UI
+    def _on_move(self, event: QMouseEvent) -> None:
         host = self._host
         host._notify_user_activity()   # noqa: SLF001
         if not self._dragging:
             return
-        host.move(event.globalPosition().toPoint() - self._drag_offset)
+        if not event.buttons() & Qt.MouseButton.LeftButton:
+            self.cancel()       # the release went to another window
+            return
+        where = event.globalPosition().toPoint()
+        if not self._moved:
+            if (where - self._press_global).manhattanLength() < CLICK_RADIUS_PX:
+                return
+            self._moved = True
+            host.play_random_motion_in_group(self.DRAG_MOTION_GROUP)
+            host._play_sfx(SFX_DRAG)   # noqa: SLF001
+        host.move(where - self._drag_offset)
         host.reanchor_speech()
 
-    def _on_release(self, event: QMouseEvent) -> None:   # pragma: no cover - Qt UI
+    def _on_release(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
-        host = self._host
-        was_dragging = self._dragging
-        self._dragging = False
-        host.canvas().unsetCursor()
-        press = self._press_pos
-        self._press_pos = None
-        if not was_dragging:
-            self._handle_click(press)
-            return
-        self._finish_drag(event, press)
-
-    def _finish_drag(self, event, press) -> None:   # pragma: no cover - Qt UI
-        """Edge-snap + persist after a real drag, then route the gesture
-        as a click (released near the press) or a land (moved away)."""
-        host = self._host
-        pet_placement.apply_edge_snap(host)
-        pos = host.pos()
-        host._persist(   # noqa: SLF001
-            position=[pos.x(), pos.y()],
-            screen_name=host._current_screen_name(),   # noqa: SLF001
-        )
-        host.moved.emit(pos.x(), pos.y())
-        click_inside_press_radius = (
-            press is not None
-            and (event.position().toPoint() - press).manhattanLength()
-            < CLICK_RADIUS_PX
-        )
-        if click_inside_press_radius:
-            self._handle_click(press)
-        else:
+        press, moved = self._press_pos, self._moved
+        self.cancel()
+        if moved:
+            host = self._host
             host.play_random_motion_in_group(self.LAND_MOTION_GROUP)
             host._play_sfx(SFX_DROP)   # noqa: SLF001
+        elif press is not None:
+            self._handle_click(press)
+
+    def cancel(self) -> None:
+        """End the gesture where the pet is now: edge-snap and remember the
+        place when it was dragged. Also called when the pet hides mid-drag."""
+        moved, self._moved = self._moved, False
+        self._dragging = False
+        self._press_pos = None
+        host = self._host
+        host.canvas().unsetCursor()
+        if not moved:
+            return
+        pet_placement.apply_edge_snap(host)
+        host._persist(**pet_placement.placement_fields(host))   # noqa: SLF001
+        pos = host.pos()
+        host.moved.emit(pos.x(), pos.y())
 
     def _handle_click(self, widget_pos: QPoint | None) -> None:   # pragma: no cover - GL needed
         """A click on the pet body → hit-test → play the linked motion

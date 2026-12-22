@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -263,7 +264,7 @@ def _coerce_time_of_day(value: Any) -> dict[str, list[str]]:
 def _coerce_int(value: Any, default: int) -> int:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -305,7 +306,7 @@ def _coerce_scheduled(value: Any) -> list[ScheduledEvent]:
             every = float(entry.get("every_seconds", 0))
         except (TypeError, ValueError):
             continue
-        if every <= 0:
+        if not (every > 0 and math.isfinite(every)):
             continue
         out.append(ScheduledEvent(
             every_seconds=every,

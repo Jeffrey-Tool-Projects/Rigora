@@ -21,6 +21,7 @@ MAX_PENDING = 64
 class PetWindowBehaviorMixin:
     def _init_behaviors(self) -> None:
         self._behavior_timers: list[QTimer] = []
+        self._start_rule_pending = False
 
     def behavior_engine(self) -> BehaviorEngine:
         return self._script_engine.behaviors
