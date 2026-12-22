@@ -277,12 +277,12 @@ def measure_io(scene: Scene, repeat: int, workdir: Path) -> dict:
     gc.collect()
     after = rss_bytes()
     before_scale, after_scale = scene_scale(scene), scene_scale(Scene(scene.name, loaded, ""))
-    roundtrip = [after_scale[k] == before_scale[k]
-                 for k in ("drawables", "vertices", "parameters", "physics_rigs")]
+    same_scale = all(after_scale[k] == before_scale[k]
+                     for k in ("drawables", "vertices", "parameters", "physics_rigs"))
     return {"save": _stats(save), "open": _stats(open_samples),
             "archive_bytes": sum(p.stat().st_size for p in paths),
             "rss_delta_after_open_bytes": after - before,
-            "roundtrip_scale_matches": all(roundtrip)}
+            "roundtrip_scale_matches": same_scale}
 
 
 def measure_frames(scene: Scene, frames: int) -> dict:
