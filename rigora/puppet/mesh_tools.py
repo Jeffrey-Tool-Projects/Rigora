@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 from rigora.puppet.document import Drawable, PuppetDocument, forget_runtime_arrays
-from rigora.puppet.mesh_edit import remap_vertex_data
+from rigora.puppet.mesh_edit import remove_vertices
 from rigora.puppet.symmetrize import mirror_id
 
 _MORPH_SIDES = ("delta_at_min", "delta_at_max")
@@ -323,17 +323,5 @@ def delete_vertices(drawable: Drawable, remove: Iterable[int]) -> TopologyImpact
     impact = topology_impact(drawable, remove)
     if impact.blocked:
         raise ValueError("; ".join(impact.blocked))
-    gone = set(impact.removed_vertices)
-    keep = [i for i in range(len(drawable.vertices)) if i not in gone]
-    new_index = {old: new for new, old in enumerate(keep)}
-    remap_vertex_data(drawable, keep)
-    drawable.vertices = [drawable.vertices[i] for i in keep]
-    drawable.uvs = [drawable.uvs[i] for i in keep if i < len(drawable.uvs)]
-    indices = []
-    for start in range(0, len(drawable.indices) - 2, 3):
-        tri = drawable.indices[start:start + 3]
-        if not gone & set(tri) and all(i in new_index for i in tri):
-            indices.extend(new_index[i] for i in tri)
-    drawable.indices = indices
-    forget_runtime_arrays(drawable)
+    remove_vertices(drawable, set(impact.removed_vertices))
     return impact

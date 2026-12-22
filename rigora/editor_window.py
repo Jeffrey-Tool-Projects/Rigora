@@ -33,7 +33,8 @@ class EditorWindow(QMainWindow):
         self.tabs.addTab(self.editor, "Rigora")
         self._pet_page = QWidget(self.tabs)
         self.tabs.addTab(
-            self._pet_page, language_wrapper.language_word_dict.get("desktop_pet", "Desktop Pet")
+            self._pet_page, language_wrapper.language_word_dict.get(
+                "desktop_pet_tab_title", "Desktop Pet")
         )
         self.tabs.currentChanged.connect(self._select_tab)
         self.setCentralWidget(self.tabs)

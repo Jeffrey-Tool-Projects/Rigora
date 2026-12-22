@@ -31,8 +31,10 @@ from __future__ import annotations
 import random
 import re
 import time
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import NamedTuple
 
 MAX_RULES = 200
 MAX_ACTIONS_PER_RULE = 20
@@ -77,14 +79,22 @@ def validate(behaviors, *, motions=None, groups=None, expressions=None,
     if len(rules) > MAX_RULES:
         problems.append(Problem("rules", f"at most {MAX_RULES} rules"))
     seen: set = set()
+    known = _Known(states, motions, groups, expressions, hit_areas)
     for index, rule in enumerate(rules):
-        problems += _check_rule(rule, f"rules[{index}]", index, seen, states,
-                                motions, groups, expressions, hit_areas)
+        problems += _check_rule(rule, f"rules[{index}]", index, seen, known)
     return problems
 
 
-def _check_rule(rule, where, index, seen, states, motions, groups, expressions,
-                hit_areas) -> list[Problem]:
+class _Known(NamedTuple):
+    """The names a rule may refer to; None where the rig's list was not given."""
+    states: list[str]
+    motions: Collection[str] | None
+    groups: Collection[str] | None
+    expressions: Collection[str] | None
+    hit_areas: Collection[str] | None
+
+
+def _check_rule(rule, where: str, index: int, seen: set, known: _Known) -> list[Problem]:
     if not isinstance(rule, dict):
         return [Problem(where, "must be an object")]
     problems = []
@@ -92,8 +102,8 @@ def _check_rule(rule, where, index, seen, states, motions, groups, expressions,
     if rule_id in seen:
         problems.append(Problem(f"{where}.id", f"duplicate id {rule_id!r}"))
     seen.add(rule_id)
-    problems += _check_event(rule.get("on"), f"{where}.on", states, hit_areas)
-    problems += _check_when(rule.get("when", {}), f"{where}.when", states)
+    problems += _check_event(rule.get("on"), f"{where}.on", known)
+    problems += _check_when(rule.get("when", {}), f"{where}.when", known.states)
     for key, low, high in (("cooldown", 0, 86400), ("priority", -1000, 1000),
                            ("max_per_minute", 1, 600)):
         if key in rule and not (isinstance(rule[key], int | float)
@@ -106,18 +116,17 @@ def _check_rule(rule, where, index, seen, states, motions, groups, expressions,
     if len(actions) > MAX_ACTIONS_PER_RULE:
         problems.append(Problem(f"{where}.do", f"at most {MAX_ACTIONS_PER_RULE} actions"))
     for a_index, action in enumerate(actions):
-        problems += _check_action(action, f"{where}.do[{a_index}]", states, motions,
-                                  groups, expressions)
+        problems += _check_action(action, f"{where}.do[{a_index}]", known)
     return problems
 
 
-def _check_event(event, where, states, hit_areas) -> list[Problem]:
+def _check_event(event, where: str, known: _Known) -> list[Problem]:
     if not isinstance(event, str) or not _EVENT.match(event):
         return [Problem(where, f"unknown event {event!r}")]
     named_click = event.startswith("click:") and event != "click:*"
-    if named_click and hit_areas is not None and event[6:] not in hit_areas:
+    if named_click and known.hit_areas is not None and event[6:] not in known.hit_areas:
         return [Problem(where, f"the rig has no hit area {event[6:]!r}")]
-    if event.startswith("state:") and states and event[6:] not in states:
+    if event.startswith("state:") and known.states and event[6:] not in known.states:
         return [Problem(where, f"unknown state {event[6:]!r}")]
     return []
 
@@ -146,7 +155,7 @@ def _check_when(when, where: str, states) -> list[Problem]:
     return problems
 
 
-def _check_action(action, where, states, motions, groups, expressions) -> list[Problem]:
+def _check_action(action, where: str, known: _Known) -> list[Problem]:
     if not isinstance(action, dict) or len(action) != 1:
         return [Problem(where, "must be one {action: value} pair")]
     (kind, value), = action.items()
@@ -158,9 +167,9 @@ def _check_action(action, where, states, motions, groups, expressions) -> list[P
         return []
     if not isinstance(value, str) or not value:
         return [Problem(where, f"{kind} needs a non-empty text")]
-    known = {"motion": motions, "motion_group": groups, "expression": expressions,
-             "state": states or None}.get(kind)
-    if known is not None and value not in known:
+    names = {"motion": known.motions, "motion_group": known.groups,
+             "expression": known.expressions, "state": known.states or None}.get(kind)
+    if names is not None and value not in names:
         return [Problem(where, f"unknown {kind.replace('_', ' ')} {value!r}")]
     if kind == "emit" and not _EVENT.match(value):
         return [Problem(where, f"cannot emit {value!r}")]

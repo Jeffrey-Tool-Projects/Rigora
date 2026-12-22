@@ -136,7 +136,7 @@ release.
     then failed to load; it now uses only one that matches.
   - A folder that could not be created left the window waiting forever.
 - The saved interface scale changed sizes but not the text, and the language
-  menu was not translated.
+  menu and the desktop pet tab were not translated.
 - Dialogue with a language model on this computer no longer goes through the
   system's proxy.
 - Desktop pets:
