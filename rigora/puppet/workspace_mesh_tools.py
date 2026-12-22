@@ -46,16 +46,12 @@ class PuppetMeshToolsMixin:
     def _run_mesh_edit(self, label: str, edit) -> object:
         """Like the other edits, and what the edit left selected stays selected."""
         self._begin_document_work()
-        selection = None
-
-        def run(_document):
-            nonlocal selection
-            result = edit()
-            selection = self._canvas.vertex_selection()
-            return result
-
-        result = run_document_edit(
-            self, label, run, failure=("puppet_mesh_failed", "{label} failed: {error}"))
+        done = run_document_edit(
+            self, label, lambda _document: (edit(), self._canvas.vertex_selection()),
+            failure=("puppet_mesh_failed", "{label} failed: {error}"))
+        if done is None:
+            return None
+        result, selection = done
         if selection is not None:
             self._canvas.set_vertex_selection(*selection)
         return result

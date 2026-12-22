@@ -148,7 +148,7 @@ class RecordingSession(QObject):
         if self.is_recording():
             return False
         try:
-            import imageio.v2  # noqa: F401 - probe import
+            import imageio  # noqa: F401 - probe import
         except ImportError:
             self.failed.emit("imageio is not installed")
             return False

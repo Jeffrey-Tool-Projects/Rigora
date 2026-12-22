@@ -76,7 +76,7 @@ def test_colliding_batch_names_keep_every_clip_and_existing_file(qapp, tmp_path,
 
 @pytest.mark.parametrize('failure', ['close', 'append'])
 def test_record_failure_never_emits_success_or_advances_batch(qapp, tmp_path, monkeypatch, failure):
-    import imageio.v2 as imageio
+    import imageio
 
     class Writer:
         def append_data(self, _frame):

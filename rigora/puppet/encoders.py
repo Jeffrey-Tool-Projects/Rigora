@@ -27,15 +27,18 @@ def open_writer(path: Path, fps: float, *, frames: int | None = None,
     into a video: a longer sound is cut at the last frame and a shorter one is
     padded with silence, so the sound never changes the number of frames.
     """
-    import imageio.v2 as imageio
+    # Through the package itself: applications that embed the editor replace
+    # imageio.get_writer in their tests.
+    import imageio
     suffix = path.suffix.lower()
+    webm = suffix == ".webm"
     if suffix == ".gif":
         delays = gif_delays(fps, frames) if frames else 1000 / fps
         return imageio.get_writer(str(path), duration=delays, loop=0)
     options: dict[str, Any] = {"fps": fps}
-    if suffix == ".webm":
+    if webm:
         options["codec"] = "libvpx-vp9"       # the container rejects the default H.264
     if audio is not None:
         options.update(audio_path=audio, output_params=["-af", "apad", "-shortest"],
-                       audio_codec="libopus" if suffix == ".webm" else "aac")
+                       audio_codec="libopus" if webm else "aac")
     return imageio.get_writer(str(path), **options)
