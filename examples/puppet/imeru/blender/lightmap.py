@@ -28,6 +28,8 @@ GROUPS = (
     (("upper_arm_l", "forearm_l"), ("upper_arm_l", "forearm_l")),
     (("upper_arm_r", "forearm_r"), ("upper_arm_r", "forearm_r")),
 )
+#: Objects with this name prefix are drawn lines: they take no part in the shading.
+INK = "ink_"
 RAYS = 32
 REACH_PX = 60.0
 #: The turn between successive rays of the spiral (about 137.5 degrees).
@@ -100,12 +102,13 @@ def _meshes(collections: dict[str, bpy.types.Collection], layers) -> list[bpy.ty
             for obj in collections[name].all_objects if obj.type == "MESH"]
 
 
-def bake(collections: dict[str, bpy.types.Collection]) -> None:
-    """Give every mesh an ``ao`` attribute: baked for the layers in :data:`GROUPS`, else 1."""
+def bake(collections: dict[str, bpy.types.Collection], groups: tuple = GROUPS) -> None:
+    """Give every mesh an ``ao`` attribute: baked for the layers in *groups*, else 1."""
     directions = _directions(RAYS)
     baked: set[str] = set()
-    for receivers, occluders in GROUPS:
-        tree = _tree(_meshes(collections, occluders))
+    for receivers, occluders in groups:
+        tree = _tree([obj for obj in _meshes(collections, occluders)
+                      if not obj.name.startswith(INK)])
         for obj in _meshes(collections, receivers):
             _store(obj, _smooth(obj.data, _occlusion(obj, tree, directions)))
             baked.add(obj.name)
