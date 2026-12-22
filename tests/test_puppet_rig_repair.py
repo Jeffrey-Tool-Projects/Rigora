@@ -37,7 +37,8 @@ def test_remap_follows_the_sources_and_drops_cached_arrays():
     (morph,) = d.vertex_morphs
     assert morph["delta_at_min"] == [(4.0, 4.0), (1.0, 1.0), (3.0, 3.0)]
     assert morph["delta_at_max"] == [(8.0, 8.0), (5.0, 5.0), (7.0, 7.0)]
-    assert morph["parameter"] == "P" and "_np_delta_at_min" not in morph
+    assert morph["parameter"] == "P"
+    assert "_np_delta_at_min" not in morph
 
 
 def test_deleting_a_vertex_drops_its_weights_and_deltas():
@@ -77,10 +78,12 @@ def test_repair_rig_fixes_mesh_and_weights_together():
     )
     sound = _drawable()
     report = repair_rig(PuppetDocument(drawables=[d, sound]))
-    assert report.changed and report.drawables == 1
+    assert report.changed
+    assert report.drawables == 1
     assert (report.merged_vertices, report.removed_unreferenced, report.removed_degenerate) == (1, 1, 1)
     assert report.weights_normalised == 1
-    assert d.vertices == _SQUARE and d.indices == [0, 1, 2, 0, 2, 3]
+    assert d.vertices == _SQUARE
+    assert d.indices == [0, 1, 2, 0, 2, 3]
     assert d.bone_weights == {"a": [1.0, 0.5, 0.0, 0.5], "b": [0.0, 0.5, 0.0, 0.5]}
     assert sound.vertices == _SQUARE
 
@@ -93,7 +96,8 @@ def test_mismatched_uvs_skip_the_mesh_but_not_the_weights():
     d = _drawable(bone_weights={"a": [2.0, 2.0, 2.0, 2.0]})
     d.uvs = d.uvs[:2]
     report = repair_rig(PuppetDocument(drawables=[d]))
-    assert report.weights_normalised == 1 and report.merged_vertices == 0
+    assert report.weights_normalised == 1
+    assert report.merged_vertices == 0
     assert d.bone_weights == {"a": [1.0, 1.0, 1.0, 1.0]}
 
 
@@ -117,7 +121,8 @@ def _host(document):
 def test_the_menu_handler_says_when_there_is_nothing_to_do(document, key):
     host, said, loaded = _host(document)
     PuppetWorkspace._run_rig_repair(host)
-    assert [k for k, _ in said] == [key] and loaded == []
+    assert [k for k, _ in said] == [key]
+    assert loaded == []
 
 
 def test_the_menu_handler_reloads_the_repaired_rig_and_reports_counts():
@@ -128,4 +133,6 @@ def test_the_menu_handler_reloads_the_repaired_rig_and_reports_counts():
     assert loaded == [doc]
     ((key, fmt),) = said
     assert key == "puppet_repair_rig_done"
-    assert fmt["drawables"] == 1 and fmt["weights"] == 1 and fmt["merged"] == 0
+    assert fmt["drawables"] == 1
+    assert fmt["weights"] == 1
+    assert fmt["merged"] == 0

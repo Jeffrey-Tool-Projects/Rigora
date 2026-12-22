@@ -155,7 +155,8 @@ def test_recorder_emits_finished_on_clean_stop(qapp, tmp_path):
             return   # imageio backend unavailable on this CI box
         rec._on_tick()
         rec.stop()
-        assert captured and captured[-1] == str(out)
+        assert captured
+        assert captured[-1] == str(out)
     finally:
         rec.deleteLater()
         canvas.deleteLater()

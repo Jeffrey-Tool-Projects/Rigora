@@ -94,13 +94,16 @@ def test_quick_benchmark_report_records_environment_and_results(tmp_path):
                        "--output", str(tmp_path)]) == 0
     report = json.loads((tmp_path / "benchmark.json").read_text(encoding="utf-8"))
     env = report["environment"]
-    assert env["cpu"] and env["logical_cpus"] and env["packages"]["numpy"]
+    assert env["cpu"]
+    assert env["logical_cpus"]
+    assert env["packages"]["numpy"]
     assert report["parameters"]["frames"] == 3
     masks = report["scenes"]["masks"]
     assert masks["scale"]["clip_masks"] == 60
     assert masks["io"]["roundtrip_scale_matches"] is True
     assert masks["frames"]["cpu_frame"]["n"] == 3
-    assert report["soak"]["frames"] > 0 and report["soak"]["rss_end_bytes"] > 0
+    assert report["soak"]["frames"] > 0
+    assert report["soak"]["rss_end_bytes"] > 0
     assert "| masks | 120 |" in (tmp_path / "benchmark.md").read_text(encoding="utf-8")
 
 

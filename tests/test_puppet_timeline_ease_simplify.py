@@ -39,14 +39,16 @@ def test_a_bezier_easing_is_one_curve_between_the_same_keys():
 
 def test_linear_stays_one_straight_segment():
     (segment,) = eased_segments("linear", (0.0, 1.0), (1.0, 0.0))
-    assert segment.type == "linear" and segment.c0 is None
+    assert segment.type == "linear"
+    assert segment.c0 is None
 
 
 def test_bounce_is_sampled_into_linear_pieces_through_the_curve():
     pieces = eased_segments("ease-out-bounce", (0.0, 0.0), (1.0, 4.0))
     assert len(pieces) == EASING_SAMPLES
     assert all(p.type == "linear" for p in pieces)
-    assert pieces[0].p0 == (0.0, 0.0) and pieces[-1].p1 == (1.0, 4.0)
+    assert pieces[0].p0 == (0.0, 0.0)
+    assert pieces[-1].p1 == (1.0, 4.0)
     t, v = pieces[3].p1
     assert v == pytest.approx(4.0 * ease_value("ease-out-bounce", t))
 
@@ -78,7 +80,8 @@ def test_apply_easing_reshapes_the_shown_track_and_reports_it(dialog):
     assert dialog.apply_easing("ease-out-back") is True
     track = dialog.widget().track()
     assert track.param_id == "ParamX"
-    assert len(track.segments) == 30 and all(s.type == "cubic-bezier" for s in track.segments)
+    assert len(track.segments) == 30
+    assert all(s.type == "cubic-bezier" for s in track.segments)
     assert edits == [1]
 
 

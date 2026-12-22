@@ -30,20 +30,25 @@ class _Service(ToggledService):
 def test_a_service_starts_and_stops_once_and_announces_each_change(qapp):
     service, changes = _Service(), []
     service.state_changed.connect(lambda: changes.append(service.is_enabled()))
-    assert service.set_enabled(False) and service.calls == []
-    assert service.set_enabled(True) and service.set_enabled(True)
     assert service.set_enabled(False)
-    assert service.calls == ["start", "stop"] and changes == [True, False]
+    assert service.calls == []
+    assert service.set_enabled(True)
+    assert service.set_enabled(True)
+    assert service.set_enabled(False)
+    assert service.calls == ["start", "stop"]
+    assert changes == [True, False]
     service.set_enabled(True)
     service.shutdown()
-    assert not service.is_enabled() and changes == [True, False, True]
+    assert not service.is_enabled()
+    assert changes == [True, False, True]
 
 
 def test_a_failed_start_leaves_the_service_off(qapp):
     service, changes = _Service(starts=False), []
     service.state_changed.connect(lambda: changes.append(service.is_enabled()))
     assert service.set_enabled(True) is False
-    assert not service.is_enabled() and changes == [False]
+    assert not service.is_enabled()
+    assert changes == [False]
 
 
 def _ndi(calls, **overrides):
@@ -75,7 +80,8 @@ def test_ndi_shuts_the_runtime_down_when_the_source_cannot_open(
     output = NDIOutput(CANVAS)
     assert output.set_enabled(True) is False
     assert calls == ["initialize", "destroy"]
-    assert output.stats()["last_error"] == reason and not output.stats()["connected"]
+    assert output.stats()["last_error"] == reason
+    assert not output.stats()["connected"]
 
 
 def test_ndi_releases_everything_even_when_one_release_fails(qapp, monkeypatch):
@@ -86,7 +92,8 @@ def test_ndi_releases_everything_even_when_one_release_fails(qapp, monkeypatch):
     stats = output.stats()
     assert (stats["source_name"], stats["receivers"], stats["alpha"]) == ("Stage", 2, True)
     output.shutdown()
-    assert calls[-1] == "destroy" and not output.is_enabled()
+    assert calls[-1] == "destroy"
+    assert not output.is_enabled()
 
 
 def test_an_output_whose_receiver_keeps_failing_switches_itself_off(
@@ -102,7 +109,8 @@ def test_an_output_whose_receiver_keeps_failing_switches_itself_off(
     pump = output._pump   # noqa: SLF001
     assert pump_until(lambda: pump.failed or not pump.offer(object()) and pump.failed)
     output._on_tick()   # noqa: SLF001
-    assert closed == [True] and changes == [True, False]
+    assert closed == [True]
+    assert changes == [True, False]
     assert output.stats()["last_error"] == "receiver closed"
 
 
@@ -130,7 +138,8 @@ def test_vts_answers_endlessly_nested_json_with_an_error(qapp):
     server = VTubeStudioServer(CANVAS)
     server._sessions = _ById(socket, VTubeStudioHandler(CANVAS))   # noqa: SLF001
     server._on_text(socket, "[" * 200_000)   # noqa: SLF001
-    assert len(sent) == 1 and "not valid JSON" in sent[0]
+    assert len(sent) == 1
+    assert "not valid JSON" in sent[0]
 
 
 class _ById:

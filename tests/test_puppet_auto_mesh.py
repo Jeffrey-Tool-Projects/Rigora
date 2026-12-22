@@ -128,8 +128,9 @@ def test_non_rgba_input_raises():
 
 
 def test_zero_cell_size_raises():
+    image = _solid_rgba(8, 8)
     with pytest.raises(ValueError, match="cell_size"):
-        triangulate_alpha_grid(_solid_rgba(8, 8), cell_size=0)
+        triangulate_alpha_grid(image, cell_size=0)
 
 
 def test_empty_image_raises():

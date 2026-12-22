@@ -82,7 +82,8 @@ def test_opacity_and_snap_move_their_controls_without_saving_again(qapp):
     _changed(tab, "opacity", 0.29)
     _changed(tab, "snap_threshold", 40)
     assert (tab._opacity_slider.value(), tab._opacity_label.text()) == (29, "29%")  # noqa: SLF001
-    assert tab._snap_spin.value() == 40 and tab.toggled == []  # noqa: SLF001
+    assert tab._snap_spin.value() == 40  # noqa: SLF001
+    assert tab.toggled == []
 
 
 def test_other_settings_are_ignored(qapp):

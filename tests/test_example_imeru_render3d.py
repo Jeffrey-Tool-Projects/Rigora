@@ -52,5 +52,6 @@ def test_a_shadow_layer_keeps_only_pixels_the_pass_darkened_inside_the_box():
     shadowed[:, :2, :3] = 120
     out = r3d.shadow_layer(lit, shadowed, bottom=1)
     assert out[..., 3].nonzero()[0].max() == 1
-    assert (out[:2, :2, 3] == 200).all() and not out[:, 2:, 3].any()
+    assert (out[:2, :2, 3] == 200).all()
+    assert not out[:, 2:, 3].any()
     assert tuple(out[0, 0, :3]) == (120, 120, 120)

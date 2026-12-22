@@ -41,7 +41,8 @@ def test_a_silent_child_is_ended_at_its_deadline(qapp):
     runner = _Runner(0.5)
     started = time.monotonic()
     runner.start()
-    assert runner.wait(20_000) and runner.code == -1
+    assert runner.wait(20_000)
+    assert runner.code == -1
     assert time.monotonic() - started < 15
 
 
@@ -53,7 +54,8 @@ def test_stop_ends_a_silent_child(qapp):
         time.sleep(0.01)
     child = runner._proc
     runner.stop()
-    assert runner.wait(20_000) and runner.code == -1
+    assert runner.wait(20_000)
+    assert runner.code == -1
     assert child.poll() is not None
 
 
@@ -95,7 +97,8 @@ def test_a_cancelled_download_stops_between_chunks(qapp, monkeypatch):
     results = []
     worker.result_ready.connect(lambda ok, message: results.append((ok, message)))
     assert worker._download_verified("https://example.invalid/x", "0", "x") is None
-    assert len(reads) == 3 and results == [(False, "Download cancelled")]
+    assert len(reads) == 3
+    assert results == [(False, "Download cancelled")]
 
 
 # ---- choosing an interpreter -------------------------------------------------------
@@ -139,7 +142,8 @@ def test_results_that_arrive_after_closing_start_nothing(qapp, monkeypatch):
     dialog._on_python_downloaded(True, "python.exe")
     dialog._on_finished(True, "done")
     dialog._on_import_done()
-    assert started == [] and ready == []
+    assert started == []
+    assert ready == []
     assert dialog.result() == QDialog.DialogCode.Rejected
     dialog.deleteLater()
 
@@ -156,14 +160,17 @@ def test_a_worker_outlives_the_dialog_its_parent_deleted(qapp):
     while any(worker in item._workers for item in _RETIRING) and time.monotonic() < deadline:
         qapp.processEvents()
         time.sleep(0.01)
-    assert told == [] and not any(worker in item._workers for item in _RETIRING)
+    assert told == []
+    assert not any(worker in item._workers for item in _RETIRING)
 
 
 # ---- settings, start-up and the local model ----------------------------------------
 
 
-def test_loading_settings_again_keeps_the_last_change(tmp_path):
-    before = settings._path, settings._autosave, dict(settings.user_setting_dict)
+def test_loading_settings_again_keeps_the_last_change(tmp_path, monkeypatch):
+    before = dict(settings.user_setting_dict)
+    for name in ("_path", "_autosave"):      # put back once the test is over
+        monkeypatch.setattr(settings, name, getattr(settings, name))
     path = tmp_path / "settings.json"
     try:
         settings.configure(path)
@@ -172,9 +179,8 @@ def test_loading_settings_again_keeps_the_last_change(tmp_path):
         assert settings.user_setting_dict["puppet_test_value"] == 7
     finally:
         settings.cancel_pending_save()
-        settings._path, settings._autosave = before[:2]
         dict.clear(settings.user_setting_dict)
-        dict.update(settings.user_setting_dict, before[2])
+        dict.update(settings.user_setting_dict, before)
 
 
 def test_the_saved_ui_scale_reaches_the_application_font(qapp, monkeypatch):

@@ -113,7 +113,8 @@ def test_import_worker_success_emits_ready(qapp, monkeypatch):
     worker.result_ready.connect(lambda: done.append(True))
     worker.error.connect(errors.append)
     worker.run()
-    assert done == [True] and errors == []
+    assert done == [True]
+    assert errors == []
     worker.deleteLater()
 
 
@@ -222,10 +223,13 @@ def test_install_worker_streams_non_blank_lines(qapp, fake_popen):
     assert worker._run_with_live_output(["pip"], timeout=7) == 4
     assert logs == ["one", "two"]
     ((cmd, kwargs),) = fake_popen.calls
-    assert cmd == ["pip"] and "cwd" not in kwargs
-    assert kwargs["stdout"] is subprocess.PIPE and kwargs["stderr"] is subprocess.STDOUT
+    assert cmd == ["pip"]
+    assert "cwd" not in kwargs
+    assert kwargs["stdout"] is subprocess.PIPE
+    assert kwargs["stderr"] is subprocess.STDOUT
     assert fake_popen.proc.waits == [None]
-    assert fake_popen.proc.stdout.closed and fake_popen.proc.terminated == 0
+    assert fake_popen.proc.stdout.closed
+    assert fake_popen.proc.terminated == 0
     assert worker._proc is None
     worker.deleteLater()
 
@@ -238,7 +242,8 @@ def test_install_worker_terminates_a_child_past_its_deadline(qapp, fake_popen):
     assert worker._run_with_live_output(["pip"], timeout=0.01) == -1
     assert fake_popen.proc.terminated == 1
     assert logs == ["Process timed out"]
-    assert fake_popen.proc.stdout.closed and worker._proc is None
+    assert fake_popen.proc.stdout.closed
+    assert worker._proc is None
     worker.deleteLater()
 
 
@@ -356,7 +361,8 @@ def test_download_worker_streams_output_and_honours_cwd(qapp, fake_popen):
     logs = []
     worker.log.connect(logs.append)
     assert worker._run_with_live_output(["py"], cwd="d", timeout=9) == 0
-    assert logs == ["a", "b"] and worker._proc is None
+    assert logs == ["a", "b"]
+    assert worker._proc is None
     ((_cmd, kwargs),) = fake_popen.calls
     assert kwargs["cwd"] == "d"
     worker.deleteLater()
@@ -368,7 +374,8 @@ def test_download_worker_ends_a_silent_child_past_its_deadline(qapp, fake_popen)
     logs = []
     worker.log.connect(logs.append)
     assert worker._run_with_live_output(["py"], timeout=0.01) == -1
-    assert fake_popen.proc.terminated == 1 and logs == ["Process timed out"]
+    assert fake_popen.proc.terminated == 1
+    assert logs == ["Process timed out"]
     worker.deleteLater()
 
 

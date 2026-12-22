@@ -28,6 +28,7 @@ def test_a_take_of_any_length_can_be_exported_whole(qapp, tmp_path, duration):
 def test_a_document_without_sources_explains_itself(qapp):
     dialog = ExportDialog(None, PuppetDocument(), ExportQueue(), lambda *job: None)
     try:
-        assert dialog.add_job() is None and dialog.summary.text()
+        assert dialog.add_job() is None
+        assert dialog.summary.text()
     finally:
         dialog.deleteLater()

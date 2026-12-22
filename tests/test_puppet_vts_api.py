@@ -98,7 +98,8 @@ def test_token_then_auth_grants_authenticated_state(qapp):
             {"pluginName": "Test", "pluginDeveloper": "Suite"},
         ))
         token = token_resp["data"]["authenticationToken"]
-        assert isinstance(token, str) and len(token) > 16
+        assert isinstance(token, str)
+        assert len(token) > 16
         auth_resp = handler.handle_message(_request(
             "AuthenticationRequest",
             {"authenticationToken": token},
@@ -140,7 +141,7 @@ def test_parameter_list_returns_documents_parameters(qapp):
         handler = VTubeStudioHandler(canvas)
         resp = handler.handle_message(_request("Live2DParameterListRequest"))
         names = {p["name"] for p in resp["data"]["parameters"]}
-        assert {"ParamAngleX", "ParamMouthOpenY"} == names
+        assert names == {"ParamAngleX", "ParamMouthOpenY"}
     finally:
         canvas.deleteLater()
 

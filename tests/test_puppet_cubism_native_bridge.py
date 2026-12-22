@@ -222,7 +222,8 @@ class _ModelLibrary:
 
     def csmInitializeModelInPlace(self, _moc, address, size):
         self.calls.append("initialize")
-        assert address.value % 16 == 0 and size.value == 32
+        assert address.value % 16 == 0
+        assert size.value == 32
         return address.value if self.initialize else None
 
     def csmUpdateModel(self, _model):

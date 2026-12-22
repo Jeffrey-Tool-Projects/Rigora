@@ -104,7 +104,8 @@ def test_record_failure_never_emits_success_or_advances_batch(qapp, tmp_path, mo
         assert not exporter.is_running()
         assert not exporter._recorder.is_recording()
         assert completed == recorded == []
-        assert len(failed) == 1 and failure in failed[0]
+        assert len(failed) == 1
+        assert failure in failed[0]
         assert player.names == ['first']
         assert exporter._recorder.stop() is None
     finally:
@@ -166,9 +167,11 @@ def test_webcam_shutdown_detaches_gui_without_waiting_for_blocked_capture(qapp):
     fired = []
     try:
         tracker.shutdown()
-        assert tracker._thread is worker and worker.is_alive()
+        assert tracker._thread is worker
+        assert worker.is_alive()
         assert tracker._stop_evt.is_set()
-        assert not tracker.is_enabled() and not tracker._pump_timer.isActive()
+        assert not tracker.is_enabled()
+        assert not tracker._pump_timer.isActive()
         QTimer.singleShot(0, lambda: fired.append(True))
         qapp.processEvents()
         assert fired == [True]

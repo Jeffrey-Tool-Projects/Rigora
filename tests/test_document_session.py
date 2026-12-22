@@ -22,9 +22,11 @@ def test_history_save_point_and_branch(tmp_path):
     assert session.dirty
     session.save(tmp_path / "saved.puppet")
     assert not session.dirty
-    assert session.undo() and session.dirty
+    assert session.undo()
+    assert session.dirty
     assert session.document.parameters[0].id == "x"
-    assert session.redo() and not session.dirty
+    assert session.redo()
+    assert not session.dirty
     assert load_puppet(session.path) == session.document
     session.undo()
     with session.transaction("Another edit") as doc:
@@ -42,9 +44,10 @@ def test_composite_transaction_and_failure_restore():
     assert session.undo()
     assert session.document == original
     assert not session.can_undo
+    failure = ValueError("failed")
     with pytest.raises(ValueError, match="failed"), session.transaction("Invalid") as doc:
-        doc.parameters.clear()
-        raise ValueError("failed")
+        del doc.parameters[:]
+        raise failure
     assert session.document == original
     assert not session.dirty
 
@@ -59,11 +62,15 @@ def test_gesture_checkpoint_and_budget():
     for value in (0.4, 0.5, 0.6):
         with session.transaction("Step") as doc:
             doc.parameters[0].default = value
-    assert session.undo() and session.undo() and not session.undo()
+    assert session.undo()
+    assert session.undo()
+    assert not session.undo()
     small = session_with_document(max_history_bytes=1)
     with small.transaction("Too large") as doc:
         doc.parameters.clear()
-    assert small.dirty and not small.can_undo and small.history_bytes == 0
+    assert small.dirty
+    assert not small.can_undo
+    assert small.history_bytes == 0
 
 
 def test_failed_save_keeps_file_and_dirty(tmp_path, monkeypatch):
@@ -80,7 +87,8 @@ def test_failed_save_keeps_file_and_dirty(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="disk failed"):
         session.save()
     assert path.read_bytes() == before
-    assert session.dirty and session.path == path
+    assert session.dirty
+    assert session.path == path
 
 
 def test_stale_revision_after_edit_undo_or_replacement():
@@ -111,7 +119,8 @@ def test_runtime_morph_cache_does_not_dirty_or_break_history():
     assert not session.checkpoint("Playback")
     with session.transaction("Mesh") as doc:
         doc.drawables[0].vertices[0] = (5, 6)
-    assert session.undo() and not session.dirty
+    assert session.undo()
+    assert not session.dirty
     assert not hasattr(session.document.drawables[0], "_np_rest_vertices")
 
 
@@ -128,13 +137,15 @@ def test_recovery_isolation_corruption_and_original_path(tmp_path):
         assert second.candidates() == ([], [])
         first.close()
         candidates, errors = second.candidates()
-        assert not errors and len(candidates) == 1
+        assert not errors
+        assert len(candidates) == 1
         assert candidates[0].source == session.path
         assert second.load(candidates[0]) == session.document
         assert load_puppet(session.path).parameters[0].id == "x"
         archive.write_bytes(b"broken")
         candidates, errors = second.candidates()
-        assert not candidates and len(errors) == 1
+        assert not candidates
+        assert len(errors) == 1
     finally:
         first.close()
         second.close()
@@ -182,9 +193,11 @@ def test_each_authored_collection_can_be_undone_and_saved(collection, tmp_path):
     original = deepcopy(document)
     with session.transaction(f"Clear {collection}"):
         getattr(document, collection).clear()
-    assert session.dirty and session.undo()
+    assert session.dirty
+    assert session.undo()
     assert session.document == original
-    assert session.redo() and not getattr(document, collection)
+    assert session.redo()
+    assert not getattr(document, collection)
     assert session.undo()
     session.save(tmp_path / "roundtrip.puppet")
     assert load_puppet(session.path) == session.document
@@ -206,7 +219,8 @@ def test_recovery_after_process_exit(tmp_path):
     store = RecoveryStore(root)
     try:
         candidates, errors = store.candidates()
-        assert not errors and len(candidates) == 1
+        assert not errors
+        assert len(candidates) == 1
         assert store.load(candidates[0]).size == (123, 456)
     finally:
         store.close()
@@ -250,11 +264,14 @@ def test_live_edits_never_reach_history_or_the_saved_copy():
     drawable.vertex_morphs[0]["delta_at_max"][1] = (5.0, 5.0)
     session.checkpoint("Edit")
     edited = deepcopy(session.document)
-    assert session.undo() and session.document == original and not session.dirty
+    assert session.undo()
+    assert session.document == original
+    assert not session.dirty
     session.document.drawables[1].vertices[2] = (3.0, 3.0)      # touch the restored copy
     session.undo()
     assert session.document == original
-    assert session.redo() and session.redo() is False
+    assert session.redo()
+    assert session.redo() is False
     session.undo()
     assert session.document == original != edited
 
@@ -264,7 +281,8 @@ def test_points_kept_as_lists_are_copied_too():
     session.document.drawables[0].vertices = [[0.0, 0.0], [1.0, 1.0]]
     session.checkpoint("Lists")
     session.document.drawables[0].vertices[0][0] = 5.0
-    assert session.dirty and session.checkpoint("Nudge")
+    assert session.dirty
+    assert session.checkpoint("Nudge")
     session.undo()
     assert session.document.drawables[0].vertices[0] == [0.0, 0.0]
 
@@ -304,6 +322,7 @@ def test_one_damaged_recovery_copy_does_not_hide_the_others(tmp_path, damage):
     reader = RecoveryStore(root)
     try:
         candidates, errors = reader.candidates()
-        assert len(candidates) == 1 and len(errors) == 1
+        assert len(candidates) == 1
+        assert len(errors) == 1
     finally:
         reader.close()

@@ -166,7 +166,8 @@ def test_bone_dock_search_hide_lock_and_order(qapp):
     assert dock.reparent("arm_l", "head") is False
     assert dock.move("arm_l", -1) is False
     assert dock.reparent("root", "hair") is False
-    assert dock.move("arm_r", -1) is True and changes == [True]
+    assert dock.move("arm_r", -1) is True
+    assert changes == [True]
     dock.select_deformer("hair")
     assert dock.selected_id() == "hair"
     canvas.document().deformer("root").parent = "hair"
@@ -211,7 +212,8 @@ def test_parameter_dock_groups_filter_and_preview(qapp):
     dock = ParameterDock(canvas, workspace=workspace)
     assert dock.group_names() == ["Head", "Eyes", "Mouth", "Body", "Hair", "Other"]
     dock.set_filter("mouth")
-    assert dock.group_names() == ["Mouth"] and dock.slider_for("ParamAngleX") is None
+    assert dock.group_names() == ["Mouth"]
+    assert dock.slider_for("ParamAngleX") is None
     dock.preview_key("ParamAngleX", 30.0)
     assert canvas.values["ParamAngleX"] == 30.0
     dock.deleteLater()

@@ -10,6 +10,10 @@ import sys
 import pytest
 
 from _qt_skip import pytestmark  # noqa: F401 - pytest module marker
+from rigora.puppet.document_io import load_puppet
+from rigora.system.app_paths import examples_dir
+
+IMERU = examples_dir() / "puppet" / "imeru.puppet"
 
 
 @pytest.mark.skipif(
@@ -30,9 +34,10 @@ def test_standalone_editor_renders_and_closes_without_surviving_timers(tmp_path)
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert report["status"] == "passed"
     assert report["platform"] == "windows"
-    assert report["drawables"] == 23
+    assert report["drawables"] == len(load_puppet(IMERU).drawables)
     assert report["neutral"]["sha256"] == report["roundtrip"]["sha256"]
     assert report["neutral"]["sha256"] != report["animated"]["sha256"]
-    assert report["pet_control_page"] and report["shutdown"]
+    assert report["pet_control_page"]
+    assert report["shutdown"]
     assert report["desktop_observation"]["window_was_native_hidden"]
     assert not report["active_timers_after_close"]

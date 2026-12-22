@@ -44,14 +44,16 @@ def _manifest(**overrides) -> dict:
 @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity", "1e400"])
 def test_non_finite_numbers_are_refused(token):
     text = json.dumps(_manifest()).replace("4.0", token, 1)
+    data = _archive(text)
     with pytest.raises(PuppetFormatError, match="non-finite|out of range"):
-        from_zip_bytes(_archive(text))
+        from_zip_bytes(data)
 
 
 @pytest.mark.parametrize("size", [[0, 10], [10, -1], [100_000, 10], ["x", 1]])
 def test_canvas_size_is_bounded(size):
+    data = _archive(json.dumps(_manifest(size=size)))
     with pytest.raises(PuppetFormatError):
-        from_zip_bytes(_archive(json.dumps(_manifest(size=size))))
+        from_zip_bytes(data)
 
 
 def test_path_like_member_names_stay_inside_the_texture_map(tmp_path, monkeypatch):
@@ -68,12 +70,9 @@ def test_declared_size_over_the_limit_is_refused_before_reading():
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("puppet.json", json.dumps(_manifest()))
         zf.writestr("textures/zeros.png", b"\0" * (8 * 1024 * 1024))
-    with pytest.raises(PuppetFormatError, match="limit"):
-        from io import BytesIO
-
-        from rigora.puppet.archive_container import _load_from_zip
-        with zipfile.ZipFile(BytesIO(buf.getvalue())) as zf:
-            _load_from_zip(zf, max_uncompressed=1024 * 1024)
+    from rigora.puppet.archive_container import _load_from_zip
+    with zipfile.ZipFile(buf) as zf, pytest.raises(PuppetFormatError, match="limit"):
+        _load_from_zip(zf, max_uncompressed=1024 * 1024)
 
 
 def _png_claiming(width: int, height: int) -> bytes:

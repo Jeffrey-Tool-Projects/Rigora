@@ -59,7 +59,9 @@ def test_two_plugins_cannot_share_a_parameter_and_bad_values_are_dropped():
     assert arbiter.blocked("external:two", ["A", "B"], now=0.1) == ["A"]
     assert arbiter.submit("mic", {"M": float("nan"), "N": "x", "O": 1}, now=0) == {"O": 1.0}
     rows = arbiter.owner_rows(["A", "Z"], ["smile"], now=0.1)
-    assert rows[0][:2] == ("A", "external:one") and rows[1][1] == "" and rows[0][3] == ["smile"]
+    assert rows[0][:2] == ("A", "external:one")
+    assert rows[1][1] == ""
+    assert rows[0][3] == ["smile"]
 
 
 def test_canvas_routes_live_inputs_through_its_arbiter(qapp):
@@ -130,7 +132,8 @@ def test_lost_tracking_waits_then_eases_to_the_neutral_pose():
     calibrator.apply({"AngleX": 20.0, "EyeOpen": 0.2}, 0.0)
     assert calibrator.lost(0.3) == {}
     halfway = calibrator.lost(1.0)
-    assert 10.0 < halfway["AngleX"] < 20.0 and 0.2 < halfway["EyeOpen"] < 1.0
+    assert 10.0 < halfway["AngleX"] < 20.0
+    assert 0.2 < halfway["EyeOpen"] < 1.0
     done = calibrator.lost(1.5)                       # grace ended at 0.5, eased over 1 s
     assert done == {"AngleX": 10.0, "EyeOpen": 1.0}
     assert calibrator.lost(3.0) == {}                                  # settled: stop writing
@@ -156,7 +159,8 @@ def test_neutral_capture_and_profiles_round_trip():
     assert InputProfile.from_dict({"sensitivity": 1e9, "smoothing": "x",
                                    "camera_index": -3}).sensitivity == 10.0
     assert delete_profile(store, "Default") is False
-    assert delete_profile(store, "Desk") and active_profile(store).name == "Default"
+    assert delete_profile(store, "Desk")
+    assert active_profile(store).name == "Default"
 
 
 # ---- recovery (R4.3) ------------------------------------------------------------
@@ -268,15 +272,17 @@ def test_tracker_reports_a_lost_device_and_releases_it(qapp, monkeypatch):
     tracker = WebcamTracker(canvas)
     tracker.set_calibrator(Calibrator(InputProfile(smoothing=0.0), {
         "ParamAngleX": (-30, 30, 0)}))
-    FakeCapture.released = 0
+    monkeypatch.setattr(FakeCapture, "released", 0)
     assert tracker.set_enabled(True)
     assert tracker.wait_released(5.0)
     assert tracker.status().phase == WebcamPhase.DEVICE_LOST
     tracker._pump_to_canvas()   # noqa: SLF001 - the GUI tick publishes the worker's status
-    assert FakeCapture.released == 1 and tracker.can_configure()
+    assert FakeCapture.released == 1
+    assert tracker.can_configure()
     tracker._enabled = True   # noqa: SLF001 - the pump publishes what the worker saw
     tracker._pump_to_canvas()   # noqa: SLF001
-    assert writes and writes[-1]["ParamAngleX"] == 12.0
+    assert writes
+    assert writes[-1]["ParamAngleX"] == 12.0
     tracker.shutdown()
 
 
@@ -328,11 +334,14 @@ def test_mic_loss_is_reported_and_the_stream_released(qapp, monkeypatch):
     engine = InputEngine(Canvas())
     engine.set_mic_device("USB mic")
     assert engine.set_lipsync_enabled(True)
-    assert streams[0].kwargs["device"] == "USB mic" and engine.mic_status()[0] == "running"
+    assert streams[0].kwargs["device"] == "USB mic"
+    assert engine.mic_status()[0] == "running"
     streams[0].kwargs["finished_callback"]()          # the driver ended the stream
     qapp.processEvents()
-    assert engine.mic_status()[0] == "device_lost" and streams[0].closed
-    assert engine.restart_mic() and engine.mic_status()[0] == "running"
+    assert engine.mic_status()[0] == "device_lost"
+    assert streams[0].closed
+    assert engine.restart_mic()
+    assert engine.mic_status()[0] == "running"
     engine.shutdown()
     assert streams[-1].closed
 
@@ -354,13 +363,15 @@ def test_slow_receiver_drops_frames_without_blocking_the_producer():
         pump.offer(frame)
     elapsed = time.perf_counter() - started
     assert elapsed < 0.05                                  # never waited on the receiver
-    assert pump.stats.dropped >= 47 and pump.stats.queue_depth <= 2
+    assert pump.stats.dropped >= 47
+    assert pump.stats.queue_depth <= 2
     release.set()
     deadline = time.monotonic() + 2
     while len(received) < 3 and time.monotonic() < deadline:
         time.sleep(0.01)
     assert received[-1] == 49                              # the newest frame is delivered
-    assert pump.close() and not pump.alive
+    assert pump.close()
+    assert not pump.alive
 
 
 def test_failing_receiver_marks_the_output_failed():
@@ -374,7 +385,8 @@ def test_failing_receiver_marks_the_output_failed():
     deadline = time.monotonic() + 2
     while not pump.failed and time.monotonic() < deadline:
         time.sleep(0.01)
-    assert pump.failed and pump.stats.last_error == "receiver closed"
+    assert pump.failed
+    assert pump.stats.last_error == "receiver closed"
     assert not pump.stats.connected
     pump.close()
     with pytest.raises(ValueError):
@@ -394,7 +406,8 @@ def test_tokens_expire_are_revocable_and_bound_to_the_plugin():
     now[0] = 11
     assert store.check(token) == (False, "token expired — request a new one")
     token = store.issue("Tracker", "Dev")
-    assert store.revoke_all() == 1 and store.check(token)[0] is False
+    assert store.revoke_all() == 1
+    assert store.check(token)[0] is False
     for i in range(vs.MAX_TOKENS + 3):
         store.issue(f"plugin{i}", "dev")
     assert len(store.active()) == vs.MAX_TOKENS
@@ -403,9 +416,11 @@ def test_tokens_expire_are_revocable_and_bound_to_the_plugin():
 def test_rate_limiter_allows_bursts_then_limits():
     now = [0.0]
     limiter = vs.RateLimiter(rate=10, burst=5, clock=lambda: now[0])
-    assert all(limiter.allow() for _ in range(5)) and not limiter.allow()
+    assert all(limiter.allow() for _ in range(5))
+    assert not limiter.allow()
     now[0] = 0.1
-    assert limiter.allow() and limiter.limited == 1
+    assert limiter.allow()
+    assert limiter.limited == 1
 
 
 class VtsCanvas:
@@ -452,7 +467,8 @@ def test_vts_injection_is_validated_all_or_nothing():
     canvas = VtsCanvas()
     handler = _session(canvas, vs.TokenStore())
     bad = _inject(handler, [{"id": "A", "value": 0.5}, {"id": "Nope", "value": 1}])
-    assert bad["data"]["errorID"] == vs.ERR_INJECT_PARAM_NOT_FOUND and canvas.values["A"] == 0
+    assert bad["data"]["errorID"] == vs.ERR_INJECT_PARAM_NOT_FOUND
+    assert canvas.values["A"] == 0
     assert _inject(handler, [{"id": "A", "value": "x"}])["data"]["errorID"] == \
         vs.ERR_INJECT_VALUE_INVALID
     assert _inject(handler, [{"id": "A", "value": 1, "weight": 2}])["data"]["errorID"] == \
@@ -476,7 +492,8 @@ def test_vts_second_plugin_is_refused_a_held_parameter_and_revocation_logs_out()
     second = _session(canvas, tokens, "Tracker two")
     _inject(first, [{"id": "A", "value": 0.4}])
     taken = _inject(second, [{"id": "A", "value": -0.4}])
-    assert taken["data"]["errorID"] == vs.ERR_INJECT_PARAM_TAKEN and canvas.values["A"] == 0.4
+    assert taken["data"]["errorID"] == vs.ERR_INJECT_PARAM_TAKEN
+    assert canvas.values["A"] == 0.4
     first.close()
     assert _inject(second, [{"id": "A", "value": -0.4}])["messageType"] == \
         "InjectParameterDataResponse"
@@ -529,7 +546,8 @@ def test_mic_smoothing_follows_the_voice_with_the_default_profile():
     levels = [calibrator.apply_mic({"Mouth": value}, step * 0.046)["Mouth"]
               for step, value in enumerate([0.0, 0.9, 0.9, 0.9, 0.9, 0.0, 0.0, 0.0, 0.0])]
     assert levels[0] == 0.0
-    assert levels[1] > 0.5 and levels[4] > 0.85          # opens with the voice
+    assert levels[1] > 0.5          # opens with the voice
+    assert levels[4] > 0.85
     assert levels[-1] < 0.05                             # and closes again
 
 
@@ -564,9 +582,11 @@ def test_the_face_returns_to_neutral_when_the_capture_ends(qapp, monkeypatch, st
         now = 100.0 + step * 0.1
         tracker._pump_to_canvas()   # noqa: SLF001
     values = [write["ParamAngleX"] for write in writes]
-    assert values[0] == pytest.approx(12.0, abs=0.5) and values[-1] == 0.0
+    assert values[0] == pytest.approx(12.0, abs=0.5)
+    assert values[-1] == 0.0
     assert values == sorted(values, reverse=True)
-    assert not tracker.is_enabled() and not tracker._pump_timer.isActive()   # noqa: SLF001
+    assert not tracker.is_enabled()
+    assert not tracker._pump_timer.isActive()   # noqa: SLF001
     tracker.shutdown()
 
 
@@ -614,7 +634,8 @@ def test_a_microphone_that_fails_to_start_is_closed(qapp, monkeypatch):
 
     engine = InputEngine(Canvas())
     assert engine.set_lipsync_enabled(True) is False
-    assert closed == [True] and engine.mic_status() == ("device_unavailable", "device busy")
+    assert closed == [True]
+    assert engine.mic_status() == ("device_unavailable", "device busy")
     engine._mic_stream = SimpleNamespace(   # noqa: SLF001 - an unplugged device cannot stop
         stop=fail, close=lambda: closed.append(True))
     engine.shutdown()

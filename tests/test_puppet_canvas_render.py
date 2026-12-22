@@ -117,7 +117,8 @@ def test_clip_masks_clip_on_screen_and_off_screen(qapp):
         canvas.repaint()
         qapp.processEvents()
         on_screen = _rgba(canvas.grabFramebuffer())
-        assert _red_columns(offscreen).min() >= 38 and _red_columns(offscreen).max() <= 61
+        assert _red_columns(offscreen).min() >= 38
+        assert _red_columns(offscreen).max() <= 61
         # The widget fits the document with its own zoom and pan, so only the band's width is known:
         # the mask's fifth of the document, not all of it.
         columns = _red_columns(on_screen)

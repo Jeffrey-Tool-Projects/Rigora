@@ -852,7 +852,8 @@ def test_a_save_that_fails_midway_keeps_the_old_puppet(tmp_path, monkeypatch):
         raise OSError("disk full")
 
     monkeypatch.setattr(archive_container, "_motion_json_bytes", boom)
+    document = _build_full_doc()
     with pytest.raises(OSError, match="disk full"):
-        save_puppet(_build_full_doc(), path)
+        save_puppet(document, path)
     assert path.read_bytes() == before
     assert [p.name for p in tmp_path.iterdir()] == ["rig.puppet"]

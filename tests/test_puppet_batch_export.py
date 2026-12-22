@@ -93,7 +93,8 @@ def test_start_rejects_unsupported_extension(qapp, tmp_path):
         exporter.failed.connect(failures.append)
         ok = exporter.start(tmp_path, extension=".xyz")
         assert ok is False
-        assert failures and ".xyz" in failures[0]
+        assert failures
+        assert ".xyz" in failures[0]
     finally:
         exporter.deleteLater()
         player.deleteLater()
@@ -110,7 +111,8 @@ def test_start_rejects_missing_directory(qapp, tmp_path):
         exporter.failed.connect(failures.append)
         ok = exporter.start(tmp_path / "no_such_dir", extension=".mp4")
         assert ok is False
-        assert failures and "does not exist" in failures[0]
+        assert failures
+        assert "does not exist" in failures[0]
     finally:
         exporter.deleteLater()
         player.deleteLater()

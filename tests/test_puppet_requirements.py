@@ -31,13 +31,15 @@ def test_feature_packages_lists_have_tuple_shape():
             assert isinstance(entry, tuple)
             assert len(entry) == 2
             import_name, pip_name = entry
-            assert isinstance(import_name, str) and import_name
-            assert isinstance(pip_name, str) and pip_name
+            assert isinstance(import_name, str)
+            assert import_name
+            assert isinstance(pip_name, str)
+            assert pip_name
 
 
 def test_webcam_packages_cover_cv2_and_mediapipe():
     import_names = {p[0] for p in WEBCAM_PACKAGES}
-    assert {"cv2", "mediapipe"} == import_names
+    assert import_names == {"cv2", "mediapipe"}
 
 
 def test_lipsync_packages_cover_sounddevice():
