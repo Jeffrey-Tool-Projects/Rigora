@@ -52,6 +52,7 @@ class ExpressionDock(QDockWidget):
         self.setWidget(scroll)
 
         canvas.document_loaded.connect(self._rebuild_from_canvas)
+        canvas.expressions_changed.connect(self._show_active)
         self._rebuild_from_canvas()
 
     def buttons(self) -> dict[str, QPushButton]:
@@ -68,13 +69,17 @@ class ExpressionDock(QDockWidget):
         else:
             self._canvas.add_expression(name)
             active = name in self._canvas.active_expressions()
-        button = self._buttons.get(name)
-        if button is not None:
-            button.blockSignals(True)
-            button.setChecked(active)
-            button.blockSignals(False)
+        self._show_active()     # a click has already flipped the button
         self.expression_toggled.emit(name, active)
         return active
+
+    def _show_active(self) -> None:
+        """Hit areas, scripts and *Reset to rest* change expressions too."""
+        active = set(self._canvas.active_expressions())
+        for name, button in self._buttons.items():
+            button.blockSignals(True)
+            button.setChecked(name in active)
+            button.blockSignals(False)
 
     # ---- rebuild --------------------------------------------------------
 

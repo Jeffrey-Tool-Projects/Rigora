@@ -4,10 +4,19 @@ from __future__ import annotations
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QInputDialog, QMessageBox
 
+from rigora.i18n.language_wrapper import language_wrapper
 from rigora.puppet.document_session import DocumentSession
 from rigora.puppet.recovery import RecoveryStore
 from rigora.system.app_paths import app_dir
 from rigora.system.settings import user_setting_dict
+
+
+def _tr(key: str, fallback: str, **fmt) -> str:
+    return language_wrapper.language_word_dict.get(key, fallback).format(**fmt)
+
+
+def _untitled() -> str:
+    return _tr("puppet_session_untitled", "Untitled")
 
 
 class PuppetSessionMixin:
@@ -32,7 +41,9 @@ class PuppetSessionMixin:
 
     def _configure_autosave(self) -> None:
         seconds, accepted = QInputDialog.getInt(
-            self, "Autosave", "Recovery interval in seconds (0 disables autosave):",
+            self, _tr("puppet_session_autosave_title", "Autosave"),
+            _tr("puppet_session_autosave_prompt",
+                "Recovery interval in seconds (0 disables autosave):"),
             self._recovery_timer.interval() // 1000 if self._recovery_timer.isActive() else 0,
             0, 86400,
         )
@@ -60,7 +71,7 @@ class PuppetSessionMixin:
         self._undo_action.setEnabled(self.session.can_undo)
         self._redo_action.setEnabled(self.session.can_redo)
         self.setWindowModified(self.session.dirty)
-        name = self.session.path.name if self.session.path else "Untitled"
+        name = self.session.path.name if self.session.path else _untitled()
         self.setWindowTitle(f"{name}[*] - Rigora")
         self._document_state_label.setText(name + (" *" if self.session.dirty else ""))
 
@@ -89,7 +100,8 @@ class PuppetSessionMixin:
         if not self.session.dirty:
             return True
         choice = QMessageBox.question(
-            self, "Unsaved changes", "Save changes before continuing?",
+            self, _tr("puppet_session_unsaved_title", "Unsaved changes"),
+            _tr("puppet_session_unsaved_prompt", "Save changes before continuing?"),
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel,
         )
@@ -113,9 +125,10 @@ class PuppetSessionMixin:
     def _accept_document_result(self, revision) -> bool:
         if self.session.accepts(revision):
             return True
-        self._status_label.setText(
-            "The document changed while the operation was running. Retry on the current document."
-        )
+        self._status_label.setText(_tr(
+            "puppet_session_stale",
+            "The document changed while the operation was running. "
+            "Retry on the current document."))
         return False
 
     def _begin_document_work(self):
@@ -128,7 +141,9 @@ class PuppetSessionMixin:
             try:
                 self._recovery.discard(self.session)
             except OSError as exc:
-                self._status_label.setText(f"Could not remove recovery file: {exc}")
+                self._status_label.setText(_tr(
+                    "puppet_session_discard_failed", "Could not remove recovery file: {error}",
+                    error=exc))
 
     def _recovery_store(self) -> RecoveryStore:
         if self._recovery is None:
@@ -142,21 +157,24 @@ class PuppetSessionMixin:
         try:
             self._recovery_store().write(self.session)
         except (OSError, ValueError) as exc:
-            self._status_label.setText(f"Recovery save failed: {exc}. Save As to another location.")
+            self._status_label.setText(_tr(
+                "puppet_session_autosave_failed",
+                "Recovery save failed: {error}. Save As to another location.", error=exc))
 
     def _recover_document(self) -> None:
         try:
             store = self._recovery_store()
             candidates, errors = store.candidates()
             if not candidates:
-                self._status_label.setText(
-                    "No recoverable documents." + (" " + "; ".join(errors) if errors else "")
-                )
+                self._status_label.setText(" ".join((_tr(
+                    "puppet_session_none_recoverable", "No recoverable documents."),
+                    "; ".join(errors))).strip())
                 return
-            labels = [f"{index + 1}. {item.source or 'Untitled'} ({item.archive.stem[:8]})"
+            labels = [f"{index + 1}. {item.source or _untitled()} ({item.archive.stem[:8]})"
                       for index, item in enumerate(candidates)]
             selected, accepted = QInputDialog.getItem(
-                self, "Recover document", "Choose a recovery copy:", labels, 0, False,
+                self, _tr("puppet_session_recover_title", "Recover document"),
+                _tr("puppet_session_recover_prompt", "Choose a recovery copy:"), labels, 0, False,
             )
             if not accepted:
                 return
@@ -164,13 +182,13 @@ class PuppetSessionMixin:
             document = store.load(candidate)
             # A recovered document uses Save As so the original is never overwritten implicitly.
             if self._replace_document(document):
-                self._status_label.setText(
-                    f"Recovered {candidate.source or 'Untitled'}. Use Save As."
-                )
+                self._status_label.setText(_tr(
+                    "puppet_session_recovered", "Recovered {name}. Use Save As.",
+                    name=candidate.source or _untitled()))
         except (OSError, ValueError) as exc:
-            self._status_label.setText(
-                f"Recovery failed: {exc}. Keep the recovery file for inspection."
-            )
+            self._status_label.setText(_tr(
+                "puppet_session_recover_failed",
+                "Recovery failed: {error}. Keep the recovery file for inspection.", error=exc))
 
     def _cancel_document_work(self) -> None:
         self._motion_recorder.cancel()

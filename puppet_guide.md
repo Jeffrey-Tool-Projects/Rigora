@@ -142,10 +142,10 @@ at a time. A higher source takes over at once; a lower one waits until
 the owner has stopped writing for a quarter of a second (a second for
 a slider you dragged). The order is: slider you are dragging → VTS
 plug-in → playing motion → webcam → microphone → auto-blink → music
-rhythm (desktop pets) → mouse → idle. So a playing motion wins over the webcam, and webcam eye tracking
-suppresses auto-blink. **Live > Input sources…** shows, for every
-parameter, which source controls it right now and which expressions
-are layered on top.
+rhythm (desktop pets) → mouse → idle. So a playing motion wins over
+the webcam, and webcam eye tracking suppresses auto-blink. **Live >
+Input sources…** shows, for every parameter, which source controls it
+right now and which expressions are layered on top.
 
 **Output > VTS API** adds one more input: it opens a small VTube
 Studio Public API server on `ws://127.0.0.1:8001` (this machine
@@ -375,10 +375,10 @@ post-hoc.
    track's keys: time runs left to right over the motion's
    duration, and the value axis spans the parameter's own range
    (−1 to 1 when the rig doesn't define the parameter).
-3. Drag a yellow point to move a key in time and value. On
+3. Drag a yellow point to move a key in time and value. It stays
+   between its neighbours, and other selected keys move with it. On
    `cubic-bezier` segments, drag the purple handles to shape the
-   curve. Each segment is drawn as a straight line between its
-   keys.
+   curve. The curve is drawn the way it plays.
 4. **Ease** reshapes every segment of the shown track: pick an
    easing such as `ease-in-out-sine` and press **Apply to Track**.
    The keys stay where they are; `elastic` and `bounce` become 16
@@ -757,7 +757,8 @@ Every edit is one Undo step.
 ### Organising deformers and parameters
 
 The **Bones** dock lists deformers as a tree. Search by name, drag a row onto
-another to change its parent (or onto empty space to detach it), move rows
+another to change its parent (between two rows to place it next to them, or
+onto empty space to detach it), move rows
 with **Up** / **Down**, **Lock** a deformer so it cannot be reparented or
 reordered, and **Hide** it from the list (**Show hidden** brings hidden rows back). A parent cycle is
 shown as a warning naming the deformers involved.

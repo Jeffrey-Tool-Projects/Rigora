@@ -122,6 +122,13 @@ class MotionPlayer(
                 self._fade_source = previous_values
         self.state_changed.emit()
 
+    def rebind(self, motion: Motion) -> None:
+        """Go on with ``motion``, a newer copy of the bound one: undo and a
+        refused edit replace the document's motions."""
+        self._motion = motion
+        self._loop = bool(motion.loop)
+        self.state_changed.emit()
+
     def motion(self) -> Motion | None:
         return self._motion
 

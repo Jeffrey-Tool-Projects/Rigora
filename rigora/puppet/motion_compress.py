@@ -56,6 +56,9 @@ def compress_track(track: MotionTrack, *, tol: float) -> MotionTrack:
     run: list[MotionSegment] = []
     for segment in track.segments:
         if segment.type == "linear":
+            if run and tuple(run[-1].p1) != tuple(segment.p0):
+                out.extend(_flush_linear_run(run, tol))     # a jump is not a line
+                run = []
             run.append(segment)
             continue
         out.extend(_flush_linear_run(run, tol))

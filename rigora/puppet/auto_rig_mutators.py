@@ -12,6 +12,7 @@ from rigora.puppet.document import (
     ParameterKey,
     PuppetDocument,
 )
+from rigora.puppet.standard_params import standard_parameters
 
 
 def _ensure_opacity_keys(
@@ -35,9 +36,9 @@ def _ensure_opacity_keys(
 def _ensure_parameter(document: PuppetDocument, param_id: str) -> None:
     if document.parameter(param_id) is not None:
         return
-    # Fall back to the Cubism-standard range for these well-known ids.
+    standard = next((p for p in standard_parameters() if p.id == param_id), None)
     document.parameters.append(
-        Parameter(id=param_id, min=-1.0, max=1.0, default=0.0),
+        standard or Parameter(id=param_id, min=-1.0, max=1.0, default=0.0),
     )
 
 

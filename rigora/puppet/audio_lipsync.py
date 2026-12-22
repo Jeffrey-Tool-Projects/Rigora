@@ -36,18 +36,20 @@ def samples_per_frame(sample_rate: int, fps: float) -> int:
 
 
 def rms_envelope(samples: np.ndarray, sample_rate: int, fps: float) -> np.ndarray:
-    """Per-frame RMS amplitude of mono *samples* chunked at the frame rate."""
-    window = samples_per_frame(sample_rate, fps)
+    """Per-frame RMS amplitude of mono *samples* chunked at the frame rate.
+
+    Frame ``i`` starts at sample ``i * sample_rate / fps``, rounded: a fixed
+    whole number of samples per frame drifts away from the sound when the
+    rate is not a multiple of ``fps`` (16 kHz at 30 fps).
+    """
     if samples.size == 0:
         return np.zeros(0, dtype=np.float64)
-    frame_count = -(-samples.size // window)  # ceil
+    step = max(1.0, sample_rate / fps) if sample_rate > 0 and fps > 0 else 1.0
+    starts = np.round(np.arange(int(np.ceil(samples.size / step))) * step).astype(int)
+    starts = starts[starts < samples.size]
     data = samples.astype(np.float64)
-    out = np.zeros(frame_count, dtype=np.float64)
-    for index in range(frame_count):
-        chunk = data[index * window:(index + 1) * window]
-        if chunk.size:
-            out[index] = float(np.sqrt(np.mean(chunk * chunk)))
-    return out
+    counts = np.diff(starts, append=samples.size)
+    return np.sqrt(np.add.reduceat(data * data, starts) / counts)
 
 
 def normalize_envelope(envelope: np.ndarray, *, gate: float = DEFAULT_GATE) -> np.ndarray:

@@ -56,6 +56,7 @@ from rigora.puppet.rig_hierarchy import (
     reparent_deformer,
     search_deformers,
 )
+from rigora.system.qt_timers import call_later
 
 if TYPE_CHECKING:
     from rigora.puppet.canvas import PuppetCanvas
@@ -67,6 +68,31 @@ _ID_ROLE = Qt.ItemDataRole.UserRole
 
 def _tr(key: str, fallback: str, **fmt) -> str:
     return language_wrapper.language_word_dict.get(key, fallback).format(**fmt)
+
+
+class _DeformerTree(QTreeWidget):
+    """Reports what a drop asks for and leaves its rows alone: the dock
+    rebuilds them from the document once the change is accepted there."""
+
+    parent_dropped = Signal(str, object)
+    """``(deformer id, new parent id or None)``."""
+
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        moved = self.currentItem()
+        target = self.itemAt(event.position().toPoint())
+        if target is not None and self.dropIndicatorPosition() in (
+                QAbstractItemView.DropIndicatorPosition.AboveItem,
+                QAbstractItemView.DropIndicatorPosition.BelowItem):
+            target = target.parent()        # between two rows: next to them
+        # An accepted move would make the view delete the dragged row.
+        event.setDropAction(Qt.DropAction.IgnoreAction)
+        event.accept()
+        self.setState(QAbstractItemView.State.NoState)
+        if moved is not None and moved is not target:
+            child = moved.data(0, _ID_ROLE)
+            parent = target.data(0, _ID_ROLE) if target is not None else None
+            # The drag is still running and holds on to the rows.
+            call_later(0, self, lambda: self.parent_dropped.emit(child, parent))
 
 
 class BoneTreeDock(QDockWidget):
@@ -106,7 +132,8 @@ class BoneTreeDock(QDockWidget):
         self._problems.setVisible(False)
         layout.addWidget(self._problems)
 
-        self._tree = QTreeWidget()
+        self._tree = _DeformerTree()
+        self._tree.parent_dropped.connect(self._on_parent_dropped)
         self._tree.setHeaderLabels([
             _tr("puppet_bone_tree_col_id", "ID"),
             _tr("puppet_bone_tree_col_type", "Type"),
@@ -331,11 +358,14 @@ class BoneTreeDock(QDockWidget):
         self.hierarchy_changed.emit()
         return True
 
+    def _on_parent_dropped(self, child_id: str, new_parent: str | None) -> None:
+        if self.reparent(child_id, new_parent):
+            self.select_deformer(child_id)
+
     def reparent(self, child_id: str, new_parent: str | None) -> bool:
-        """Programmatic equivalent of the drag-and-drop path — also
-        the entry point used by tests so we don't need a real drop
-        event. Returns ``True`` when the document was mutated. Cycles,
-        unknown ids and locked deformers are refused."""
+        """Give a deformer another parent, as dropping its row does. Returns
+        ``True`` when the document was mutated. Cycles, unknown ids and
+        locked deformers are refused."""
         document = self._canvas.document()
         if document is None or child_id in self._locked:
             return False

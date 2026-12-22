@@ -46,7 +46,21 @@ def _text(value) -> str:
         return "yes" if value else "no"
     if value is None:
         return ""
-    return f"{value:g}" if isinstance(value, float) else str(value)
+    return number_text(value) if isinstance(value, float) else str(value)
+
+
+def number_text(value: float) -> str:
+    """The shortest text that reads back as exactly ``value``."""
+    short = f"{value:g}"
+    return short if float(short) == value else repr(float(value))
+
+
+def select_text(box: QComboBox, text: str) -> None:
+    """Show ``text`` even when it is not on offer (a motion or parameter that
+    is gone), so that saving does not quietly replace it with the first entry."""
+    if box.findText(text) < 0:
+        box.addItem(text)
+    box.setCurrentText(text)
 
 
 def _flag(text: str) -> bool:
@@ -178,6 +192,7 @@ class CompositionDialog(QDialog):
             self.layers.blockSignals(False)
             return
         self.duration.setValue(composition.duration)
+        self._shown_duration = self.duration.value()
         self.layers.setRowCount(len(composition.layers))
         for row, layer in enumerate(composition.layers):
             self.layers.setItem(row, 0, QTableWidgetItem(layer.id))
@@ -204,7 +219,7 @@ class CompositionDialog(QDialog):
         for row, clip in enumerate(clips):
             motion = QComboBox()
             motion.addItems([m.name for m in self.document.motions])
-            motion.setCurrentText(clip.motion)
+            select_text(motion, clip.motion)
             self.clips.setCellWidget(row, 0, motion)
             for column, name in enumerate(_CLIP_COLUMNS[1:], start=1):
                 self.clips.setItem(row, column, QTableWidgetItem(_text(getattr(clip, name))))
@@ -216,7 +231,8 @@ class CompositionDialog(QDialog):
         if composition is None:
             return True
         try:
-            composition.duration = self.duration.value()
+            if self.duration.value() != self._shown_duration:   # the box rounds
+                composition.duration = self._shown_duration = self.duration.value()
             layers = []
             for row in range(self.layers.rowCount()):
                 old = composition.layers[row] if row < len(composition.layers) else None

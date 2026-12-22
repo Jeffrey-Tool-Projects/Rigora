@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QDialog
 
 from rigora.i18n.language_wrapper import language_wrapper
 from rigora.puppet.composition import bake_composition, validate_composition
+from rigora.puppet.workspace_edits import run_document_edit
 
 
 def _tr(key: str, fallback: str, **fmt) -> str:
@@ -26,16 +27,7 @@ class PuppetAnimationMixin:
             self._announce("puppet_rig_no_doc", "Open a puppet first.")
             return None
         self._begin_document_work()
-        try:
-            with self.session.transaction(label):
-                result = edit(self.session.document)
-        except ValueError as exc:
-            self._announce("puppet_rig_edit_failed", "{label} failed: {error}",
-                           label=label, error=str(exc))
-            return None
-        self._canvas.load_document(self.session.document)
-        self._update_session_actions()
-        return result
+        return run_document_edit(self, label, edit)
 
     def apply_compositions(self, compositions) -> bool:
         def edit(document):

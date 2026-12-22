@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtWidgets import QDialog, QFileDialog
+from PySide6.QtWidgets import QFileDialog
 
 from rigora.i18n.language_wrapper import language_wrapper
 from rigora.puppet.asset_update import (
@@ -23,6 +23,7 @@ from rigora.puppet.asset_update import (
 )
 from rigora.puppet.asset_update_dialog import AssetUpdateDialog, RelinkTexturesDialog
 from rigora.puppet.psd_import import plan_psd_import
+from rigora.puppet.workspace_edits import confirm_dialog, run_document_edit
 
 logger = logging.getLogger("rigora.puppet.workspace")
 
@@ -65,15 +66,12 @@ class PuppetAssetsMixin:
         """Apply ``update`` as one undoable edit. ``None`` when nothing applied."""
         if revision is not None and not self._accept_document_result(revision):
             return None
-        try:
-            with self.session.transaction("Update art from PSD"):
-                result = apply_asset_update(self.session.document, update, actions)
-        except ValueError as exc:
-            self._announce("puppet_art_update_failed",
-                           "Art update failed: {error}", error=str(exc))
+        result = run_document_edit(
+            self, "Update art from PSD",
+            lambda document: apply_asset_update(document, update, actions),
+            failure=("puppet_art_update_failed", "Art update failed: {error}"))
+        if result is None:
             return None
-        self._canvas.load_document(self.session.document)
-        self._update_session_actions()
         dropped = sum(len(items) for items in result.dropped.values())
         self._announce(
             "puppet_art_update_done",
@@ -101,27 +99,20 @@ class PuppetAssetsMixin:
         """Store each chosen image as its texture, as one undoable edit."""
         if not choices:
             return False
-        try:
-            with self.session.transaction("Relink textures"):
-                for texture, path in choices.items():
-                    relink_texture(self.session.document, texture, path)
-        except ValueError as exc:
-            # The transaction restored the textures in place; rebuild GPU state from them.
-            self._canvas.load_document(self.session.document)
-            self._announce("puppet_relink_failed", "Relink failed: {error}", error=str(exc))
+        def edit(document):
+            for texture, path in choices.items():
+                relink_texture(document, texture, path)
+            return True
+
+        if not run_document_edit(self, "Relink textures", edit,
+                                 failure=("puppet_relink_failed", "Relink failed: {error}")):
             return False
-        self._canvas.load_document(self.session.document)
-        self._update_session_actions()
         remaining = len(find_missing_textures(self.session.document))
         self._announce("puppet_relink_done", "Relinked {n} textures; {left} still missing.",
                        n=len(choices), left=remaining)
         return True
 
-    def _run_asset_dialog(self, dialog: QDialog) -> bool:
-        try:
-            return dialog.exec() == QDialog.DialogCode.Accepted
-        finally:
-            dialog.deleteLater()
+    _run_asset_dialog = staticmethod(confirm_dialog)
 
     def _missing_texture_hint(self, document) -> str:
         """Status suffix for an opened document whose textures are absent."""

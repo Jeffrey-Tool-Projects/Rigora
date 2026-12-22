@@ -105,6 +105,29 @@ release.
   added layers.
 - PSD import clipped a layer to the wrong one when its base had no pixels, and
   showed the layers of a hidden group whose name is blank.
+- Motion timeline:
+  - Dragging a key or a bezier handle let go after the first few pixels. A key
+    now also stops at its neighbours, selected keys move together, and the
+    graph shows the curve the way it plays instead of straight lines.
+  - Edits made after **Undo**, or after an edit that was refused, went to a
+    copy of the motion that is no longer in the file.
+  - **Move…** pushed several selected keys onto each other at the end of the
+    motion, and snapped their times when only the value changed.
+- The motion list keeps its playhead moving, and **Loop** can be undone.
+  **Record motion**, the expression buttons and **Preview key forms** now show
+  the real state after an undo, a click on the rig or a reset.
+- Dragging a row in the **Bones** dock never changed the deformer's parent.
+- Mirrored parts kept their unmirrored morphs, and `arm_L` became `arm_r`.
+- The blink template closed the eyes of a rig without eye parameters, and the
+  head-turn template tilted fully at 1° on a ±30° parameter.
+- A baked composition ended on a key at rest instead of its last pose.
+- The compositions and physics windows rounded values nobody had edited, replaced
+  missing motions and parameters with the first in the list, and dropped edits when
+  another physics chain was selected. A damaged preset file is no longer overwritten.
+- Lip-sync from a sound file slowly drifted away from the sound at sample rates that
+  are not a multiple of 30, such as 16 kHz.
+- Turning on the VTS API failed to show its address. Undo, Save, recovery and
+  idle-motion texts were not translated.
 - Desktop pets:
   - A drag ended as a click, so *Land* motions and the drop sound never played;
     a shaky click no longer moves the pet.

@@ -21,6 +21,7 @@ class PuppetCanvasOverridesMixin:
             return False
         self._active_expressions.append(match)
         refresh_rig(self)
+        self.expressions_changed.emit()
         return True
 
     def remove_expression(self, name: str) -> bool:
@@ -31,6 +32,7 @@ class PuppetCanvasOverridesMixin:
         if len(self._active_expressions) == before:
             return False
         refresh_rig(self)
+        self.expressions_changed.emit()
         return True
 
     def active_expressions(self) -> list[str]:

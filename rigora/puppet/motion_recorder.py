@@ -83,6 +83,8 @@ class MotionRecorder(QObject):
 
     finished = Signal(object)
     """Emitted with the baked :class:`Motion` when ``stop`` is called."""
+    recording_changed = Signal(bool)
+    """A take started or ended, also when it was dropped."""
 
     def __init__(self, canvas: PuppetCanvas, parent=None):
         super().__init__(parent)
@@ -120,6 +122,7 @@ class MotionRecorder(QObject):
         self._timer.setInterval(int(1000 / self._capture_fps))
         self._timer.start()
         self._is_recording = True
+        self.recording_changed.emit(True)
         # Capture an initial frame so a zero-duration motion still has at
         # least one sample.
         self._capture_one()
@@ -133,6 +136,7 @@ class MotionRecorder(QObject):
             return None
         self._timer.stop()
         self._is_recording = False
+        self.recording_changed.emit(False)
         # Capture a final frame so the take ends on the user's last edit.
         self._capture_one()
         motion = bake_to_motion(
@@ -148,8 +152,10 @@ class MotionRecorder(QObject):
     def cancel(self) -> None:
         """Drop a take belonging to a replaced document without emitting it."""
         self._timer.stop()
-        self._is_recording = False
         self._samples = []
+        if self._is_recording:
+            self._is_recording = False
+            self.recording_changed.emit(False)
 
     # ---- internals -----------------------------------------------------
 

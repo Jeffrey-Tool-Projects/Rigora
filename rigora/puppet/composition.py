@@ -138,7 +138,10 @@ def bake_composition(document: PuppetDocument, composition: Composition, *,
         raise ValueError("fps must be positive")
     frames = max(1, int(round(composition.duration * fps)))
     times = [min(composition.duration, i / fps) for i in range(frames + 1)]
-    samples = [sample_composition(document, composition, t) for t in times]
+    # Clips end before the composition's last instant, where everything would
+    # drop to its default; the last key holds what is shown just before it.
+    last = math.nextafter(composition.duration, 0.0)
+    samples = [sample_composition(document, composition, min(t, last)) for t in times]
     params = sorted({p for s in samples for p in s})
     tracks = []
     for param_id in params:

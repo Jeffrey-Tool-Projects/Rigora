@@ -30,7 +30,11 @@ import copy
 import re
 from collections.abc import Iterable
 
-from rigora.puppet.document import Deformer, Drawable, PuppetDocument
+from rigora.puppet.document import Deformer, Drawable, PuppetDocument, forget_runtime_arrays
+
+_OTHER_SIDE = {"l": "r", "r": "l", "left": "right", "right": "left"}
+_SIDE_SUFFIX = re.compile(r"^(.*_)(l|r|left|right)$", re.IGNORECASE)
+_SIDE_PREFIX = re.compile(r"^(l|r|left|right)(_.*)$", re.IGNORECASE)
 
 
 def mirror_drawable(
@@ -45,6 +49,7 @@ def mirror_drawable(
       sides.
     * Triangle indices are wound in reverse order per triangle so the
       mirror doesn't flip the front face.
+    * Vertex morph offsets are mirrored with the vertices they move.
     * ``id`` defaults to :func:`mirror_id` of the source; ``texture``
       defaults to a sibling path with the mirrored id substituted.
     """
@@ -62,6 +67,11 @@ def mirror_drawable(
     out.texture = new_texture or out.texture
     out.vertices = mirrored_vertices
     out.indices = mirrored_indices
+    for morph in out.vertex_morphs or []:
+        for side in ("delta_at_min", "delta_at_max"):
+            if morph.get(side):
+                morph[side] = [[-float(dx), float(dy)] for dx, dy in morph[side]]
+    forget_runtime_arrays(out)
     return out
 
 
@@ -94,21 +104,19 @@ def mirror_id(source_id: str) -> str:
     Recognises common suffixes (``_l`` ↔ ``_r``, ``_left`` ↔
     ``_right``) and prefixes (``l_``, ``left_``). Falls back to
     suffixing ``"_mirrored"`` when no token matches so the caller
-    still gets a unique id."""
-    rules: list[tuple[re.Pattern[str], str]] = [
-        (re.compile(r"^(.*)_l$", re.I), r"\1_r"),
-        (re.compile(r"^(.*)_r$", re.I), r"\1_l"),
-        (re.compile(r"^(.*)_left$", re.I), r"\1_right"),
-        (re.compile(r"^(.*)_right$", re.I), r"\1_left"),
-        (re.compile(r"^l_(.*)$", re.I), r"r_\1"),
-        (re.compile(r"^r_(.*)$", re.I), r"l_\1"),
-        (re.compile(r"^left_(.*)$", re.I), r"right_\1"),
-        (re.compile(r"^right_(.*)$", re.I), r"left_\1"),
-    ]
-    for pattern, repl in rules:
-        if pattern.match(source_id):
-            return pattern.sub(repl, source_id)
+    still gets a unique id. The token keeps its case: ``arm_L`` → ``arm_R``."""
+    if match := _SIDE_SUFFIX.match(source_id):
+        return match[1] + _other_side(match[2])
+    if match := _SIDE_PREFIX.match(source_id):
+        return _other_side(match[1]) + match[2]
     return f"{source_id}_mirrored"
+
+
+def _other_side(token: str) -> str:
+    other = _OTHER_SIDE[token.lower()]
+    if token.isupper():
+        return other.upper()
+    return other.capitalize() if token[0].isupper() else other
 
 
 def auto_mirror_pair(

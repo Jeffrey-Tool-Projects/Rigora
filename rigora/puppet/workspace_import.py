@@ -13,7 +13,7 @@ from copy import deepcopy
 from dataclasses import fields
 from pathlib import Path
 
-from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QInputDialog, QMessageBox
 
 from rigora.gui.file_filters import image_filter
 from rigora.i18n.language_wrapper import language_wrapper
@@ -38,6 +38,7 @@ from rigora.puppet.import_preview_dialog import (
 from rigora.puppet.psd_import import PsdImportPlan, plan_psd_import
 from rigora.puppet.takes import unique_name
 from rigora.system.settings import user_setting_dict
+from rigora.puppet.workspace_edits import confirm_dialog
 
 
 logger = logging.getLogger("rigora.puppet.workspace")
@@ -185,12 +186,7 @@ class PuppetImportMixin:
         self._status_label.setText(text)
         return True
 
-    def _exec_preview_dialog(self, dialog: QDialog) -> bool:
-        """Run an import preview; ``True`` when the user confirmed."""
-        try:
-            return dialog.exec() == QDialog.DialogCode.Accepted
-        finally:
-            dialog.deleteLater()
+    _exec_preview_dialog = staticmethod(confirm_dialog)
 
     def _import_cubism_via_dialog(self) -> None:
         # The advisory comes BEFORE the file picker so a user who's
