@@ -63,7 +63,18 @@ release.
 ### Fixed
 
 - Microphone lip-sync failed on every audio block delivered as
-  frames × channels.
+  frames × channels, and with smoothing on (the default) the mouth stayed at
+  the first value it received.
+- With Windows display scaling above 100%, the editor and the desktop pets drew
+  the character too large and partly outside the window.
+- After the computer slept, the microphone was not restarted. A camera or
+  microphone switched on after a sleep was restarted once for no reason, and
+  changing any input setting restarted the running camera.
+- The face stayed frozen mid-expression when the camera was switched off or
+  unplugged; it now eases back to neutral.
+- The webcam preview showed the processing speed instead of the frame rate.
+- A failed start left the microphone, the NDI runtime or a VTS API server
+  object open.
 - Several unit-test stand-ins and native-only tests that had drifted from the
   current behaviour.
 

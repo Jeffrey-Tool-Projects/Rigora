@@ -149,3 +149,40 @@ def test_device_lists_never_open_a_device(monkeypatch):
         {"name": "Mic A", "max_input_channels": 2}]))
     assert module.microphone_devices() == ["Mic A"]
     assert isinstance(module.camera_devices(), list)
+
+
+def test_choosing_the_camera_in_use_does_not_restart_it():
+    tracker = _Tracker()
+    host = SimpleNamespace(_webcam=tracker, _webcam_supervisor=DeviceSupervisor())
+    host._webcam_supervisor.request(True)
+    PuppetLiveIOMixin.switch_camera(host, 0)
+    assert host._webcam_supervisor.pending_device is None and tracker.calls == []
+    PuppetLiveIOMixin.switch_camera(host, 1)                   # a real change is queued ...
+    PuppetLiveIOMixin.switch_camera(host, 0)                   # ... and can be taken back
+    assert host._webcam_supervisor.pending_device == 0
+
+
+def test_the_microphone_restarts_once_after_the_computer_slept():
+    wall = [1000.0]
+    calls, phase = [], ["running"]
+
+    def set_lipsync_enabled(on):
+        calls.append(("lipsync", on))
+        phase[0] = "stopped"
+        return True
+
+    def restart():
+        calls.append("restart")
+        phase[0] = "running"
+
+    host = SimpleNamespace(
+        _webcam=_Tracker(), _webcam_supervisor=DeviceSupervisor(),
+        _mic_supervisor=DeviceSupervisor(clock=lambda: 0.0, wall=lambda: wall[0]),
+        _input_engine=SimpleNamespace(mic_status=lambda: (phase[0], ""),
+                                      set_lipsync_enabled=set_lipsync_enabled),
+        _restart_mic=restart)
+    host._mic_supervisor.request(True)
+    wall[0] += 3600
+    for _ in range(4):
+        PuppetLiveIOMixin._supervise_devices(host)             # noqa: SLF001
+    assert calls == [("lipsync", False), "restart"]

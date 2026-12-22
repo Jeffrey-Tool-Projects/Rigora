@@ -77,7 +77,8 @@ inputs you need.
 
 **Live > Input devices and calibration…** chooses the camera and microphone,
 sets sensitivity, dead zone and smoothing, captures your neutral pose, and
-decides how the rig returns to rest when tracking is lost. When several inputs
+decides how the rig returns to rest when tracking is lost or the camera stops.
+When several inputs
 drive the same parameter, one controls it at a time; **Live > Input sources…**
 shows which. Unplugged devices are retried automatically, and **Output > Live
 status…** shows each output's real name, resolution, frame rate, dropped frames

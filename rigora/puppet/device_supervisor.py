@@ -60,6 +60,8 @@ class DeviceSupervisor:
         self.retry_at = None
         self.state = "running" if on else "idle"
         self.reason = ""
+        # A sleep that ended before this request is no reason to restart.
+        self._offset = self._wall() - self._clock()
 
     def retry_now(self) -> None:
         """A manual retry after the user fixed the cause."""

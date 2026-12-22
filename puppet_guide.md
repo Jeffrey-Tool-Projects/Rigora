@@ -127,8 +127,9 @@ in named profiles (one per room or desk, say):
   pose becomes each parameter's default, so a slightly turned head no
   longer reads as "looking away".
 - **Return to neutral after** / **Return duration** — when your face
-  leaves the frame, the rig waits this long and then eases back to its
-  rest pose instead of freezing mid-expression.
+  leaves the frame, or the camera is switched off or unplugged, the rig
+  waits this long and then eases back to its rest pose instead of
+  freezing mid-expression.
 - **Microphone gain**, **Microphone noise gate** and **Lip-sync
   smoothing** tune mic lip-sync; the gate keeps room noise from
   twitching the mouth.

@@ -15,20 +15,20 @@ of the puppet plugin.
 from __future__ import annotations
 
 import logging
-import time
 from typing import TYPE_CHECKING
 
-from OpenGL.error import GLError
-from PySide6.QtCore import QObject, QTimer, Signal
-
-from rigora.puppet.output_pump import FramePump, OutputStats
+from rigora.puppet.live_service import (
+    DEFAULT_FPS,
+    FrameOutput,
+    release_quietly,
+    render_frame,
+)
+from rigora.puppet.output_pump import OutputStats
 
 if TYPE_CHECKING:
     from rigora.puppet.canvas import PuppetCanvas
 
 logger = logging.getLogger("rigora.puppet.virtual_camera")
-
-DEFAULT_FPS: int = 30
 
 # Magenta backdrop for RGB-only virtual cameras. The user adds an
 # OBS Color Key filter to the source and the background drops out
@@ -66,7 +66,7 @@ def _scale_for_streaming(width: int, height: int) -> tuple[int, int]:
     return new_w, new_h
 
 
-class VirtualCameraOutput(QObject):
+class VirtualCameraOutput(FrameOutput):
     """Stream the canvas to a virtual camera device.
 
     Construction is cheap — the ``pyvirtualcam`` import and the
@@ -74,59 +74,13 @@ class VirtualCameraOutput(QObject):
     by default; toggle once for the workspace toolbar's "Virtual
     camera" action."""
 
-    state_changed = Signal()
-
     def __init__(self, canvas: PuppetCanvas, parent=None, *, fps: int = DEFAULT_FPS):
-        super().__init__(parent)
-        self._canvas = canvas
-        self._fps = max(1, int(fps))
-        self._enabled = False
+        super().__init__(canvas, parent, fps=fps, stats=OutputStats("virtual_camera"))
         self._camera = None
-        self._pump: FramePump | None = None
-        self._stats = OutputStats("virtual_camera", target_fps=float(self._fps))
-        self._anchor: float = 0.0
-        self._timer = QTimer(self)
-        self._timer.setInterval(int(1000 / self._fps))
-        self._timer.timeout.connect(self._on_tick)
-
-    def is_enabled(self) -> bool:
-        return self._enabled
-
-    def fps(self) -> int:
-        return self._fps
-
-    def set_fps(self, fps: int) -> None:
-        """Change the target frame rate. Takes effect on the next
-        enable — pyvirtualcam's frame size + fps are baked in at
-        ``Camera`` construction."""
-        self._fps = max(1, int(fps))
-        self._timer.setInterval(int(1000 / self._fps))
-
-    def stats(self) -> dict:
-        """What the output panel shows (R4.4)."""
-        return self._stats.to_dict()
-
-    def set_enabled(self, enabled: bool) -> bool:
-        if enabled == self._enabled:
-            return True
-        if enabled:
-            ok = self._start()
-            if not ok:
-                self._enabled = False
-                self.state_changed.emit()
-                return False
-        else:
-            self._stop()
-        self._enabled = bool(enabled)
-        self.state_changed.emit()
-        return True
-
-    def shutdown(self) -> None:
-        self._stop()
 
     # ---- start / stop --------------------------------------------------
 
-    def _start(self) -> bool:  # pragma: no cover - needs pyvirtualcam + display
+    def _start(self) -> bool:
         document = self._canvas.document()
         if document is None:
             logger.info("virtual camera: no document — refusing to start")
@@ -143,73 +97,48 @@ class VirtualCameraOutput(QObject):
         # dependency on what size the workspace tab happens to be.
         width, height = _scale_for_streaming(*document.size)
         try:
-            self._camera = pyvirtualcam.Camera(
+            camera = pyvirtualcam.Camera(
                 width=int(width), height=int(height), fps=self._fps,
                 fmt=pyvirtualcam.PixelFormat.RGB,
             )
         except Exception as exc:   # noqa: BLE001 - pyvirtualcam errors vary by backend
-            logger.warning("virtual camera open failed: %s", exc)
-            self._stats.last_error = str(exc) or type(exc).__name__
-            self._stats.connected = False
-            return False
-        self._stats = OutputStats(
-            "virtual_camera", source_name=str(self._camera.device),
-            width=int(self._camera.width), height=int(self._camera.height),
-            target_fps=float(self._fps), alpha=False)
-        # Sending runs on a worker with a two-frame queue: a slow driver drops
-        # frames instead of stalling the editor's GUI thread.
-        self._pump = FramePump(self._camera.send, self._stats)
-        self._anchor = time.monotonic()
-        self._timer.start()
+            return self._open_failed("virtual camera", exc)
+        self._camera = camera
+        self._begin(camera.send, OutputStats(
+            "virtual_camera", source_name=str(camera.device),
+            width=int(camera.width), height=int(camera.height),
+            target_fps=float(self._fps), alpha=False))
         logger.info(
             "virtual camera streaming %dx%d @ %d fps via %s",
-            int(width), int(height), self._fps, self._camera.device,
+            int(width), int(height), self._fps, camera.device,
         )
         return True
 
-    def _stop(self) -> None:  # pragma: no cover - needs pyvirtualcam
-        self._timer.stop()
-        pump, self._pump = self._pump, None
-        if pump is not None:
-            pump.close()
-        cam = self._camera
-        self._camera = None
-        if cam is None:
-            return
-        try:
-            cam.close()
-        except Exception as exc:   # noqa: BLE001 - close paths vary
-            logger.warning("virtual camera close failed: %s", exc)
+    def _stop(self) -> None:
+        self._end()
+        camera, self._camera = self._camera, None
+        if camera is not None:
+            release_quietly("virtual camera close", camera.close)
 
     # ---- frame pump ----------------------------------------------------
 
-    def _on_tick(self) -> None:  # pragma: no cover - needs pyvirtualcam + display
+    def _on_tick(self) -> None:
         if self._camera is None or self._pump is None:
             return
         if self._pump.failed:
-            logger.warning("virtual camera send failed: %s", self._stats.last_error)
-            self._stop()
-            self._enabled = False
-            self.state_changed.emit()
+            self._stop_after_failure("virtual camera")
             return
-        # Off-screen FBO render: character only, no backdrop, no
-        # overlay. Magenta fills the area outside the puppet — RGB-
-        # only virtual cameras can't carry alpha, and magenta is the
-        # classic "won't appear naturally" chroma-key colour the user
-        # can drop with OBS's Color Key filter.
-        try:
-            image = self._canvas.render_offscreen_puppet(
-                self._camera.width, self._camera.height,
-                background_rgba=CHROMA_KEY_MAGENTA_RGBA,
-            )
-        except (GLError, RuntimeError):   # no GL context this tick, or the canvas is gone
-            return
+        # Magenta fills the area outside the puppet — RGB-only virtual
+        # cameras can't carry alpha, and magenta is the classic "won't
+        # appear naturally" chroma-key colour the user can drop with OBS's
+        # Color Key filter.
+        width, height = self._camera.width, self._camera.height
+        image = render_frame(self._canvas, width, height, CHROMA_KEY_MAGENTA_RGBA)
         if image is None:
             return
-        frame = _qimage_to_rgb_array(image, self._camera.width, self._camera.height)
-        if frame is None:
-            return
-        self._pump.offer(frame)
+        frame = _qimage_to_rgb_array(image, width, height)
+        if frame is not None:
+            self._pump.offer(frame)
 
 
 def _qimage_to_rgb_array(image, target_width: int, target_height: int):

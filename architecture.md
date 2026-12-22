@@ -31,6 +31,8 @@ motion playback, idle and gaze drivers) write through
 parameter; `input_calibration` turns raw tracking into calibrated values;
 `device_supervisor` decides retries and restarts; `output_pump` sends frames
 to receivers on a worker with a bounded queue. All four cores are Qt-free.
+`live_service` holds the start, stop and frame-pacing rules shared by the
+virtual camera, NDI and VTS API services.
 
 `python -m rigora` opens the standalone application. The `rigora-editor` entry
 point does the same. `rigora` exposes headless commands plus `editor` and `mcp`.

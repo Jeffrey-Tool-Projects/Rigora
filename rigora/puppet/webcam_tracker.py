@@ -237,10 +237,10 @@ class WebcamTracker(QObject):
         if thread is None or not thread.is_alive():
             self._thread = None
             self._set_status(WebcamPhase.STOPPED)
-            self._pump_timer.stop()
         else:
             self._set_status(WebcamPhase.STOPPING)
-            self._pump_timer.start()
+        # The pump stops itself once the worker is gone and the pose is neutral.
+        self._pump_timer.start()
 
     # ---- background loop -----------------------------------------------
 
@@ -294,6 +294,7 @@ class WebcamTracker(QObject):
 
     def _capture_frames(self, cap, landmarker, cv2, mp) -> None:
         fps_ema: float | None = None
+        previous: float | None = None
         while not self._stop_evt.is_set():
             start = time.monotonic()
             ok, frame = _camera_operation(cap.read)
@@ -310,13 +311,17 @@ class WebcamTracker(QObject):
                 )
                 self._frame_serial += 1
             elapsed = time.monotonic() - start
-            inst_fps = 1.0 / elapsed if elapsed > 0 else 0.0
-            fps_ema = inst_fps if fps_ema is None else (0.9 * fps_ema + 0.1 * inst_fps)
+            # Frame to frame, so the wait below counts too: the processing time
+            # alone reported well over the 30 fps the loop is paced at.
+            if previous is not None and start > previous:
+                inst_fps = 1.0 / (start - previous)
+                fps_ema = inst_fps if fps_ema is None else (0.9 * fps_ema + 0.1 * inst_fps)
+            previous = start
             with self._preview_lock:
                 self._latest_frame_bgr = frame
                 self._latest_landmarks_norm = landmarks_norm
                 self._face_detected = landmarks_norm is not None
-                self._fps = float(fps_ema)
+                self._fps = float(fps_ema or 0.0)
             self._set_status(WebcamPhase.RUNNING)
             self._stop_evt.wait(max(0, _FRAME_INTERVAL_S - elapsed))
 
@@ -327,10 +332,26 @@ class WebcamTracker(QObject):
             self._thread = None
             if self.status().phase == WebcamPhase.STOPPING:
                 self._set_status(WebcamPhase.STOPPED)
-            self._pump_timer.stop()
         self._publish_status()
-        if not self._enabled or self._canvas.document() is None:
-            return
+        if self._canvas.document() is None:
+            params = {}
+        elif self._enabled:
+            params = self._tracked_params()
+        else:
+            params = self._neutral_params()
+        # Push the whole frame's parameters in one batch. Setting them one at a
+        # time re-ran the full mesh deform + repaint per parameter (~15 per
+        # frame), collapsing the frame rate on a large rig; set_parameter_values
+        # recomputes once for the batch.
+        if params:
+            submit_values(self._canvas, "webcam", params)
+        if self._thread is None and (self._canvas.document() is None
+                                     or self._calibrator is None or self._calibrator.settled):
+            self._pump_timer.stop()
+
+    def _tracked_params(self) -> dict[str, float]:
+        """This tick's values while capturing: the newest frame, calibrated, or
+        the way back to neutral while no face is visible."""
         with self._params_lock:
             params = dict(self._latest_params)
             serial = self._frame_serial
@@ -338,21 +359,16 @@ class WebcamTracker(QObject):
         self._pumped_serial = serial
         if params and fresh and self._raw_samples is not None and len(self._raw_samples) < 600:
             self._raw_samples.append(params)
-        if self._calibrator is not None:
-            now = time.monotonic()
-            if params and fresh:
-                params = self._calibrator.apply(params, now)
-            elif not params:
-                params = self._calibrator.lost(now)
-            else:
-                return
+        if self._calibrator is None:
+            return params
         if not params:
-            return
-        # Push the whole frame's parameters in one batch. Setting them one at a
-        # time re-ran the full mesh deform + repaint per parameter (~15 per
-        # frame), collapsing the frame rate on a large rig; set_parameter_values
-        # recomputes once for the batch.
-        submit_values(self._canvas, "webcam", params)
+            return self._neutral_params()
+        return self._calibrator.apply(params, time.monotonic()) if fresh else {}
+
+    def _neutral_params(self) -> dict[str, float]:
+        """The ease back to neutral once tracking is lost, also when the capture
+        itself ended: the face must not stay frozen mid-expression."""
+        return {} if self._calibrator is None else self._calibrator.lost(time.monotonic())
 
 
 class _CameraAccessDeniedError(PermissionError):

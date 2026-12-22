@@ -40,11 +40,8 @@ def build_draw_list(document: PuppetDocument) -> list[DrawCommand]:
     the consumer can decide per-frame whether to skip them — the
     visibility flag isn't baked into the list.
     """
-    sorted_drawables = sorted(
-        document.drawables,
-        key=lambda d: (d.draw_order, document.drawables.index(d)),
-    )
-    return [_to_command(d) for d in sorted_drawables]
+    # ``sorted`` is stable, so equal draw orders keep their document order.
+    return [_to_command(d) for d in sorted(document.drawables, key=lambda d: d.draw_order)]
 
 
 def _to_command(d: Drawable) -> DrawCommand:
@@ -78,9 +75,9 @@ def fit_view(
     canvas of size ``canvas_size``. Margin of 5 % so the puppet doesn't
     sit flush against the window edge.
 
-    ``canvas_size`` is the QOpenGLWidget's drawable size in physical
-    pixels (after devicePixelRatio scaling); ``puppet_size`` is the
-    document's authoring resolution.
+    ``canvas_size`` is the QOpenGLWidget's size in widget units (before
+    devicePixelRatio scaling), which is what the canvas projection and the
+    pointer events use; ``puppet_size`` is the document's authoring resolution.
     """
     cw, ch = canvas_size
     pw, ph = puppet_size

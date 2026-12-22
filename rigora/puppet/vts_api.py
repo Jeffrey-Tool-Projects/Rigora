@@ -45,10 +45,9 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, Signal
-
 from rigora.puppet import vts_session as vs
 from rigora.puppet.input_arbitration import release_source, submit_values
+from rigora.puppet.live_service import ToggledService
 from rigora.system.local_origin import is_allowed_origin
 
 if TYPE_CHECKING:
@@ -354,7 +353,7 @@ _MESSAGE_HANDLERS = {
 # ---------------------------------------------------------------------------
 
 
-class VTubeStudioServer(QObject):
+class VTubeStudioServer(ToggledService):
     """Qt WebSocket server that funnels client messages through one
     :class:`VTubeStudioHandler` per session.
 
@@ -362,14 +361,11 @@ class VTubeStudioServer(QObject):
     ``set_enabled(True)`` return ``False`` instead of crashing on
     import. The workspace toggles the server on a toolbar action."""
 
-    state_changed = Signal()
-
     def __init__(self, canvas: PuppetCanvas, parent=None,
                  *, port: int = DEFAULT_VTS_PORT):
         super().__init__(parent)
         self._canvas = canvas
         self._port = int(port)
-        self._enabled = False
         self._server = None
         self._sessions: dict = {}
         self.tokens = vs.TokenStore()
@@ -381,29 +377,8 @@ class VTubeStudioServer(QObject):
         """Revoke every issued token; connected plug-ins must authenticate again."""
         return self.tokens.revoke_all()
 
-    def is_enabled(self) -> bool:
-        return self._enabled
-
     def port(self) -> int:
         return self._port
-
-    def set_enabled(self, enabled: bool) -> bool:
-        if enabled == self._enabled:
-            return True
-        if enabled:
-            ok = self._start()
-            if not ok:
-                self._enabled = False
-                self.state_changed.emit()
-                return False
-        else:
-            self._stop()
-        self._enabled = bool(enabled)
-        self.state_changed.emit()
-        return True
-
-    def shutdown(self) -> None:
-        self._stop()
 
     def _start(self) -> bool:  # pragma: no cover - needs QtWebSockets + network
         try:
@@ -422,6 +397,7 @@ class VTubeStudioServer(QObject):
             logger.warning(
                 "VTS API failed to listen on %s:%d", LOCALHOST, self._port,
             )
+            server.deleteLater()   # a child of this object: each retry would add one
             return False
         server.newConnection.connect(self._on_new_connection)
         self._server = server
@@ -475,7 +451,7 @@ class VTubeStudioServer(QObject):
             return
         try:
             message = json.loads(text)
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:   # not JSON, or nested without end
             logger.debug("VTS bad JSON from client: %s", exc)
             socket.sendTextMessage(json.dumps(handler._error_envelope(   # noqa: SLF001
                 "", "InvalidRequest", "message is not valid JSON")))

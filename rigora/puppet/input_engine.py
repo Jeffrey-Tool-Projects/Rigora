@@ -197,20 +197,23 @@ class InputEngine(QObject):
             self._mic_phase, self._mic_detail = "missing_dependency", str(exc)
             return False
         self._closing_mic = False
+        stream = None
         try:
-            self._mic_stream = sd.InputStream(
+            stream = sd.InputStream(
                 samplerate=_AUDIO_SAMPLE_RATE, channels=1,
                 blocksize=_AUDIO_BLOCK_SAMPLES, dtype="float32",
                 device=self._mic_device or None,
                 callback=self._on_audio_block,
                 finished_callback=self._on_stream_finished,
             )
-            self._mic_stream.start()
+            stream.start()
         except Exception as exc:   # noqa: BLE001 - sounddevice raises a zoo of types
             logger.warning("mic stream failed: %s", exc)
-            self._mic_stream = None
+            if stream is not None:   # opened but not started: it still holds the device
+                self._close_stream(stream, "close")
             self._mic_phase, self._mic_detail = "device_unavailable", str(exc)
             return False
+        self._mic_stream = stream
         self._mic_phase, self._mic_detail = "running", ""
         return True
 
@@ -242,11 +245,8 @@ class InputEngine(QObject):
         if stream is None:
             return
         self._closing_mic = True
-        try:
-            stream.stop()
-            stream.close()
-        except Exception as exc:   # noqa: BLE001 - same; never want to crash teardown
-            logger.warning("mic stream close failed: %s", exc)
+        # Close even when stopping fails, or the device stays held.
+        self._close_stream(stream, "stop", "close")
         if self._calibrator is not None:
             self._calibrator.reset()
         if self._canvas.document() is not None:
@@ -255,6 +255,14 @@ class InputEngine(QObject):
                 DEFAULT_MOUTH_FORM_PARAM: 0.0,
             })
             release_source(self._canvas, "mic")
+
+    @staticmethod
+    def _close_stream(stream, *steps: str) -> None:
+        for step in steps:
+            try:
+                getattr(stream, step)()
+            except Exception as exc:   # noqa: BLE001 - never want to crash teardown
+                logger.warning("mic stream %s failed: %s", step, exc)
 
     def _on_audio_block(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
         if status:
