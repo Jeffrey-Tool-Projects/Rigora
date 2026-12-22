@@ -85,7 +85,7 @@ def verify(output: Path, *, workflows: bool = True) -> dict:
         )
         doc = canvas.document()
         report["drawables"] = len(doc.drawables)
-        require(report["drawables"] == 23, 'Verification failed: report["drawables"] == 23')
+        require(report["drawables"] > 0, "The packaged Imeru has no drawables")
 
         def frame(name):
             image = canvas.render_offscreen_puppet(512, 512)
@@ -155,8 +155,8 @@ def verify(output: Path, *, workflows: bool = True) -> dict:
             "Verification failed: window.editor.open_puppet(str(saved))",
         )
         require(
-            len(canvas.document().drawables) == 23,
-            "Verification failed: len(canvas.document().drawables) == 23",
+            len(canvas.document().drawables) == report["drawables"],
+            "Save/reopen changed the number of drawables",
         )
         report["roundtrip"] = frame("imeru-roundtrip")
         require(

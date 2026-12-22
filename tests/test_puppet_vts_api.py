@@ -266,6 +266,33 @@ def test_parameter_creation_adds_new_parameter(qapp):
         canvas.deleteLater()
 
 
+def test_parameter_creation_keeps_the_live_state(qapp):
+    """A plug-in that registers its parameters must not snap a live character back."""
+    canvas = PuppetCanvas()
+    edits = []
+    canvas.edit_finished.connect(edits.append)
+    try:
+        canvas.load_document(_doc_with_params())
+        canvas.set_parameter_value("ParamAngleX", 0.5)
+        canvas._zoom, canvas._user_view_locked = 2.5, True
+        arbiter = canvas.input_arbiter()
+        handler = VTubeStudioHandler(canvas)
+        _authenticate(handler)
+        handler.handle_message(_request(
+            "ParameterCreationRequest",
+            {"parameterName": "ParamCustom", "min": 0.0, "max": 10.0, "defaultValue": 5.0},
+        ))
+        values = canvas.parameter_values()
+        assert values["ParamAngleX"] == 0.5
+        assert values["ParamCustom"] == 5.0
+        assert canvas._zoom == 2.5
+        assert canvas._user_view_locked
+        assert canvas.input_arbiter() is arbiter
+        assert edits == ["Add parameter"]
+    finally:
+        canvas.deleteLater()
+
+
 def test_parameter_creation_rejects_duplicate(qapp):
     canvas = PuppetCanvas()
     try:

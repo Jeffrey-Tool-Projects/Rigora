@@ -96,6 +96,21 @@ Replacement is supported via the `IMAGEIO_FFMPEG_EXE` environment variable.
 `imageio-ffmpeg` 內附預編譯的 **FFmpeg** 二進位，Rigora 用它匯出 MP4、WebM 與 GIF 動畫。
 預設 FFmpeg 構建為 LGPL-2.1；若使用者替換為 GPL 構建，則套用 GPL。可透過 `IMAGEIO_FFMPEG_EXE` 環境變數指定替換的 FFmpeg。
 
+### VRoid Studio sample model "HairSample_Female" (pixiv Inc.)
+
+- **License / 授權:** CC0-1.0
+- **Website / 網站:** https://vroid.com/studio
+- **Source / 來源:** https://opengameart.org/content/vroid-studio-cc0-models
+
+The bundled character Imeru is modelled on this character's body, face and hands. The
+meshes and textures taken from it are in `examples/puppet/imeru/model/`; the bundled
+`imeru.puppet` contains pictures rendered from the finished model. CC0 asks for no credit;
+the source is named so that it can be checked.
+
+內附角色 Imeru 的身體、臉與手以這個角色為基礎製作。取自它的網格與貼圖放在
+`examples/puppet/imeru/model/`；內附的 `imeru.puppet` 收錄的是由完成的模型算繪出的圖片。
+CC0 不要求標示出處，此處列出來源以供查證。
+
 ### Nuitka (Windows build only)
 
 - **License / 授權:** Apache-2.0

@@ -117,6 +117,21 @@ This site is built by GitHub Pages from `docs/` on `main`.
 - The three puppet guides in the repository root cover the same steps in English,
   Traditional Chinese and Simplified Chinese. Change them together.
 
+### Film and pictures
+
+`scripts/make_intro.py` (Windows, with the `gui` extra) makes the introduction
+film and Imeru's part and expression pictures from the program itself, in windows that
+never appear on the desktop. Run it again when the character or the editor looks
+different, for all three languages:
+
+```powershell
+.venv\Scripts\python.exe scripts/make_intro.py --pictures --language en --output docs/assets
+.venv\Scripts\python.exe scripts/make_intro.py --language zh-tw --output docs/assets
+.venv\Scripts\python.exe scripts/make_intro.py --language zh-cn --output docs/assets
+```
+
+`--stills` writes one picture per second instead, to check the scenes first.
+
 ## Contribute
 
 Report a problem in [GitHub Issues](https://github.com/Jeffrey-Tool-Projects/Rigora/issues):

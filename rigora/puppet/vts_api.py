@@ -244,7 +244,7 @@ class VTubeStudioHandler:
         if not ok:
             return "APIError", {"errorID": vs.ERR_PARAMETER_EXISTS,
                                 "message": "parameter already exists"}
-        self._canvas.load_document(doc)
+        self._canvas.adopt_new_parameters()
         return "ParameterCreationResponse", {"parameterName": name}
 
     def _on_inject(self, data: dict) -> tuple[str, dict]:

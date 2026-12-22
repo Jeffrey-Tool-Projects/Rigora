@@ -6,7 +6,10 @@ Rigora turns an illustration into a character you can move. Import a PNG, a
 layered PSD or a Cubism model, rig it, record or edit its motions, then drive it
 live from a webcam, export it as video, or let it live on your desktop.
 
-![The Rigora editor with the bundled character Imeru waving](docs/assets/editor.png)
+[![Imeru waves, comes apart into 36 parts, turns her head with a slider and changes her expression](docs/assets/intro.webp)](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4)
+
+Watch the film (37 seconds, no sound): [English](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4) ·
+[繁體中文](https://jeffrey-tool-projects.github.io/Rigora/assets/intro-zh-tw.mp4) · [简体中文](https://jeffrey-tool-projects.github.io/Rigora/assets/intro-zh-cn.mp4)
 
 [Handbook](https://jeffrey-tool-projects.github.io/Rigora/) ·
 [Getting started](https://jeffrey-tool-projects.github.io/Rigora/getting-started/) ·
@@ -24,8 +27,15 @@ live from a webcam, export it as video, or let it live on your desktop.
 | **Keep company** | Several characters on the desktop, each with its own rig, script and behavior rules. |
 | **Automate** | The same import, repair and export operations from the command line or an MCP client. |
 
+![The Rigora editor with the bundled character Imeru waving](docs/assets/editor.png)
+
 A character is one `.puppet` file: a zip of JSON and PNG with an
-[open specification](rigora/puppet/FORMAT.md).
+[open specification](rigora/puppet/FORMAT.md). It holds separate parts, each with its own
+mesh, and the parameters that move them:
+
+| Imeru's 36 parts | The same parts, posed |
+| --- | --- |
+| ![Hair, clothes, hands, eyes and the other parts of Imeru, each on its own tile](docs/assets/imeru-parts.png) | ![Six faces of Imeru: neutral, happy, surprised, looking aside, sad and winking](docs/assets/imeru-expressions.png) |
 
 ## Install
 

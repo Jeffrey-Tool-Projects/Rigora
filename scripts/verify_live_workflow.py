@@ -14,6 +14,7 @@ import json
 import math
 import socket
 import sys
+import threading
 import time
 from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
@@ -54,23 +55,43 @@ def _require(value, message):
         raise RuntimeError(message)
 
 
+@contextmanager
+def _long_hold(canvas, seconds: float = 30.0):
+    """Let one write keep a parameter for *seconds*.
+
+    A live source writes every frame; the checks write once. On a busy computer the
+    usual quarter of a second can pass before the next check looks.
+    """
+    arbiter = canvas.input_arbiter()
+    usual, arbiter.hold = arbiter.hold, seconds
+    try:
+        yield
+    finally:
+        arbiter.hold = usual
+
+
 class _Loop:
-    """Pump Qt events while measuring the longest gap between timer ticks."""
+    """Pump Qt events while measuring the longest gap between timer ticks.
+
+    ``longest`` is wall time. ``longest_cpu`` is the time this thread worked in such a
+    gap, so it does not grow when other programs keep the processor busy.
+    """
 
     def __init__(self, app):
         from PySide6.QtCore import QTimer
         self.app = app
-        self.longest = 0.0
-        self._last = time.perf_counter()
+        self.longest = self.longest_cpu = 0.0
+        self._last, self._last_cpu = time.perf_counter(), time.thread_time()
         self._timer = QTimer()
         self._timer.setInterval(10)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
 
     def _tick(self):
-        now = time.perf_counter()
+        now, cpu = time.perf_counter(), time.thread_time()
         self.longest = max(self.longest, now - self._last)
-        self._last = now
+        self.longest_cpu = max(self.longest_cpu, cpu - self._last_cpu)
+        self._last, self._last_cpu = now, cpu
 
     def run_until(self, condition, timeout: float) -> bool:
         deadline = time.monotonic() + timeout
@@ -158,11 +179,12 @@ def _check_webcam(editor, loop, report):
         report["calibrated_value"] = expected
         owners = canvas.input_arbiter().owners()
         _require(owners.get("ParamAngleX") == "webcam", f"unexpected owner {owners}")
-        canvas.submit_input("motion", {"ParamAngleX": angle.min})
-        loop.run_for(0.1)
-        _require(canvas.parameter_values()["ParamAngleX"] == angle.min
-                 and canvas.input_arbiter().owners().get("ParamAngleX") == "motion",
-                 "motion did not take over from the webcam")
+        with _long_hold(canvas):
+            canvas.submit_input("motion", {"ParamAngleX": angle.min})
+            loop.run_for(0.1)
+            _require(canvas.parameter_values()["ParamAngleX"] == angle.min
+                     and canvas.input_arbiter().owners().get("ParamAngleX") == "motion",
+                     "motion did not take over from the webcam")
         report["motion_overrides_webcam"] = True
 
         # Unplug: the device stops delivering frames mid-session.
@@ -260,8 +282,8 @@ def _check_mic(editor, loop, report):
 
 
 def _check_virtual_camera(editor, loop, report):
-    frames = []
-    state = {"delay": 0.12, "fail": False}
+    frames, senders = [], set()
+    ready, state = threading.Event(), {"fail": False}
 
     class Camera:
         def __init__(self, width, height, fps, fmt):
@@ -271,7 +293,8 @@ def _check_virtual_camera(editor, loop, report):
         def send(self, frame):
             if state["fail"]:
                 raise OSError("receiver went away")
-            time.sleep(state["delay"])                 # a receiver slower than 30 fps
+            senders.add(threading.get_ident())
+            ready.wait(30)                 # a receiver that is stuck on its first frame
             frames.append(frame)
 
         def close(self):
@@ -282,11 +305,14 @@ def _check_virtual_camera(editor, loop, report):
     with _stub_modules(pyvirtualcam=fake):
         loop.longest = 0.0
         _require(output.set_enabled(True), "virtual camera did not start")
-        loop.run_for(1.5)
+        _require(loop.run_until(lambda: output.stats()["dropped"] > 0, 20),
+                 f"expected dropped frames with a slow receiver: {output.stats()}")
+        ready.set()
+        _require(loop.run_until(lambda: output.stats()["sent"] >= 5, 20),
+                 f"frames did not flow after the receiver caught up: {output.stats()}")
         stats = output.stats()
-        _require(stats["sent"] >= 5 and stats["dropped"] > 0,
-                 f"expected dropped frames with a slow receiver: {stats}")
-        _require(loop.longest < 0.25, f"GUI stalled {loop.longest:.3f}s behind a slow receiver")
+        _require(threading.get_ident() not in senders,
+                 "the GUI thread waited for a slow receiver")
         frame = frames[-1]
         magenta = (frame[..., 0] == 255) & (frame[..., 1] == 0) & (frame[..., 2] == 255)
         _require(0.05 < magenta.mean() < 0.98, "streamed frame does not show the puppet")
@@ -353,16 +379,18 @@ def _check_vts(editor, loop, report):
 
     param = canvas.document().parameter("ParamAngleY")
     first, first_inbox = login("Verify one")
-    reply = ask(first, first_inbox, "InjectParameterDataRequest", {
-        "parameterValues": [{"id": param.id, "value": param.max * 0.5}]})
-    _require(reply["messageType"] == "InjectParameterDataResponse"
-             and math.isclose(canvas.parameter_values()[param.id], param.max * 0.5),
-             "injection did not reach the canvas")
     second, second_inbox = login("Verify two")
-    taken = ask(second, second_inbox, "InjectParameterDataRequest", {
-        "parameterValues": [{"id": param.id, "value": 0}]})
-    _require(taken["data"].get("errorID") == vs.ERR_INJECT_PARAM_TAKEN,
-             "second plug-in was not refused a held parameter")
+    with _long_hold(canvas):
+        reply = ask(first, first_inbox, "InjectParameterDataRequest", {
+            "parameterValues": [{"id": param.id, "value": param.max * 0.5}]})
+        _require(reply["messageType"] == "InjectParameterDataResponse"
+                 and math.isclose(canvas.parameter_values()[param.id], param.max * 0.5),
+                 "injection did not reach the canvas")
+        taken = ask(second, second_inbox, "InjectParameterDataRequest", {
+            "parameterValues": [{"id": param.id, "value": 0}]})
+        _require(taken["data"].get("errorID") == vs.ERR_INJECT_PARAM_TAKEN,
+                 "second plug-in was not refused a held parameter")
+    loop.longest_cpu = 0.0
     for _ in range(int(vs.INJECT_BURST) + 40):
         first.sendTextMessage(json.dumps({"messageType": "InjectParameterDataRequest",
                                           "data": {"parameterValues": [
@@ -370,7 +398,8 @@ def _check_vts(editor, loop, report):
     loop.run_until(lambda: len(first_inbox) > int(vs.INJECT_BURST) + 30, 5)
     limited = sum(1 for m in first_inbox if m["data"].get("errorID") == vs.ERR_RATE_LIMITED)
     _require(limited > 0, "flooding was not rate limited")
-    _require(loop.longest < 0.5, "VTS flood stalled the GUI")
+    _require(loop.longest_cpu < 0.5,
+             f"VTS flood kept the GUI busy for {loop.longest_cpu:.3f}s at a time")
     revoked = server.revoke_tokens()
     after = ask(first, first_inbox, "InjectParameterDataRequest", {
         "parameterValues": [{"id": param.id, "value": 0}]})

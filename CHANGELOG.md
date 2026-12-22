@@ -55,8 +55,20 @@ release.
   download does not have. NDI output no longer needs a compiler or the NDI
   SDK, because `ndi-python` now includes the library.
 
+- **Introduction film and pictures:** a 37-second film in English, Traditional Chinese
+  and Simplified Chinese, and pictures of Imeru's parts and faces, in the README files,
+  the handbook and the puppet guides. `scripts/make_intro.py` makes them again from the
+  program itself.
+
 ### Changed
 
+- **Imeru has new artwork.** The bundled character is now modelled in 3D in Blender, on
+  a CC0 base, and rendered as 36 separate parts. Head turns, blinking, smiling and
+  speaking follow the 3D model, her eyes and mouth move as real openings instead of
+  swapped pictures, and the archive is 1.7 MB instead of 7.7 MB. Parameters, motions,
+  expressions and hit areas keep their names; the ids of her drawables changed, so a rig
+  you saved from the old version keeps its old artwork. The old illustration plates and
+  their build scripts are removed, and the basic rigging example uses the new character.
 - Undo history stores only the parts of the rig an edit changed instead of a full
   copy per step, so editing a large rig no longer waits for it.
 - Rig evaluation is faster with identical results: bone weights are converted
@@ -71,6 +83,9 @@ release.
 
 ### Fixed
 
+- A program that created a parameter through the VTS API reset the pose, the
+  expressions, the zoom and who controlled each input, so a live character
+  jumped back to rest. Only the new parameter is added now.
 - Microphone lip-sync failed on every audio block delivered as
   frames × channels, and with smoothing on (the default) the mouth stayed at
   the first value it received.

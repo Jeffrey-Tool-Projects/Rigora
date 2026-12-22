@@ -10,6 +10,8 @@ was. Dialogs are answered in code; no desktop input is generated.
 """
 from __future__ import annotations
 
+import io
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -54,11 +56,18 @@ def _fringe(pixels: np.ndarray) -> int:
     return int(np.count_nonzero((rgb > alpha + 2).any(axis=2)))
 
 
+def _contents(document) -> dict[str, bytes]:
+    """What a save of *document* holds, without the entry dates that change every two seconds."""
+    from rigora.puppet.document_io import to_zip_bytes
+    with zipfile.ZipFile(io.BytesIO(to_zip_bytes(document))) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
 def check_rig_workflow(window, root: Path) -> dict:
     from PySide6.QtWidgets import QMessageBox
     from rigora.puppet import workspace_import
     from rigora.puppet.document import Expression, ExpressionParam
-    from rigora.puppet.document_io import load_puppet, to_zip_bytes
+    from rigora.puppet.document_io import load_puppet
     from rigora.puppet.rig_doctor import diagnose
     from rigora.puppet.rig_quality import check_poses, pose_samples
 
@@ -128,7 +137,7 @@ def check_rig_workflow(window, root: Path) -> dict:
         require(editor.open_puppet(saved), "Rig reopen failed")
     after = _pixels(canvas, 256)
     require(_digest(before) == _digest(after), "Save/reopen changed the neutral frame")
-    require(to_zip_bytes(load_puppet(saved)) == to_zip_bytes(canvas.document()),
+    require(_contents(load_puppet(saved)) == _contents(canvas.document()),
             "Reopened document differs from the saved file")
 
     poses = pose_samples(canvas.document())
@@ -150,7 +159,7 @@ def check_rig_workflow(window, root: Path) -> dict:
     report["mask_overlap"] = _check_mask_overlap(editor, canvas, root, require)
 
     # Failures and cancellations leave the document as it was.
-    snapshot = to_zip_bytes(canvas.document())
+    snapshot = _contents(canvas.document())
     broken = root / "broken.psd"
     broken.write_bytes(b"8BPS not really")
     require(not editor.import_psd(broken), "Corrupt PSD was accepted")
@@ -158,7 +167,7 @@ def check_rig_workflow(window, root: Path) -> dict:
         editor.run_rig_doctor_via_dialog()
         editor.part_templates_via_dialog()
         editor.edit_physics_via_dialog()
-    require(to_zip_bytes(canvas.document()) == snapshot,
+    require(_contents(canvas.document()) == snapshot,
             "A failed import or cancelled dialog changed the document")
     report["failure_safety"] = True
     with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):

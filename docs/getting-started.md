@@ -6,6 +6,9 @@ permalink: /getting-started/
 
 [繁體中文]({{ '/getting-started-zh-tw/' | relative_url }})
 
+New to Rigora? The [introduction film]({{ '/' | relative_url }}#see-what-it-does) shows it
+in 37 seconds.
+
 ## Choose how to install
 
 | | Windows download | From source |

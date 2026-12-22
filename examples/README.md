@@ -20,7 +20,7 @@ written for the repository root.
 | Example | Shows |
 | --- | --- |
 | [Basic rig](#basic-rig) | A character from one PNG |
-| [Advanced rigging](#advanced-rigging) | Imeru: one continuous mesh, bones, physics, expressions |
+| [Advanced rigging](#advanced-rigging) | Imeru: 36 separate parts, 3D head turns, physics, expressions |
 | [Animation production](#animation-production) | Composing, baking and rendering motions |
 | [Live streaming](#live-streaming) | An external tracker and an input profile |
 | [Desktop pet scripts](#desktop-pet-scripts) | Voice lines and behavior rules |
@@ -29,12 +29,12 @@ written for the repository root.
 
 Turn one transparent PNG into a rig with the standard parameters.
 
-- **Source:** [`puppet/imeru/artwork/master.png`](puppet/imeru/artwork/master.png)
+- **Source:** [`puppet/imeru/preview.png`](puppet/imeru/preview.png)
 - **License:** MIT
 - **Steps:**
 
   ```text
-  rigora puppet-from-png examples/puppet/imeru/artwork/master.png --destination basic.puppet --cell-size 64
+  rigora puppet-from-png examples/puppet/imeru/preview.png --destination basic.puppet --cell-size 64
   rigora puppet-inspect basic.puppet
   rigora puppet-validate basic.puppet --json
   rigora editor basic.puppet
@@ -46,8 +46,10 @@ Turn one transparent PNG into a rig with the standard parameters.
 
 ## Advanced rigging
 
-Imeru, the bundled character: a continuous body mesh, rotation and bone
-deformers, three physics chains, hit areas, 8 motions and 7 expressions.
+Imeru, the bundled character: separate parts with morphs taken from a 3D model,
+jointed arms, three physics chains, hit areas, 8 motions and 7 expressions.
+
+![Hair, clothes, hands, eyes and the other parts of Imeru, each on its own tile](../docs/assets/imeru-parts.png)
 
 - **Source:** [`puppet/imeru/`](puppet/imeru/) for the build scripts and
   artwork, [`puppet/imeru.puppet`](puppet/imeru.puppet) for the result
@@ -61,8 +63,8 @@ deformers, three physics chains, hit areas, 8 motions and 7 expressions.
   rigora rig-doctor examples/puppet/imeru.puppet --fixes "[\"safe\"]" --destination imeru-checked.puppet
   ```
 
-- **Expected result:** 23 drawables, 6 deformers and 3 physics chains. The rig
-  doctor reports no errors and one informational finding, and the repaired copy
+- **Expected result:** 40 drawables, 4 deformers and 3 physics chains. The rig
+  doctor reports no errors and two informational findings, and the repaired copy
   validates. In the editor, **Tools > Rig doctor…**, **Physics chains…** and
   **Part templates…** show the same rig interactively.
 

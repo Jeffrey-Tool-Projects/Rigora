@@ -30,6 +30,11 @@ have everything here; the [changelog](CHANGELOG.md) lists what came later under
 
 ## Quick start
 
+[![Imeru waves, comes apart into her parts, turns her head with a slider and changes her expression](docs/assets/intro.webp)](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4)
+
+The [introduction film](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4) shows the program in 37 seconds, without
+sound. This is the editor:
+
 ![The Rigora editor with Imeru waving](docs/assets/editor.png)
 
 1. Start Rigora with `rigora editor`, or run `Rigora.exe`.
@@ -42,6 +47,11 @@ have everything here; the [changelog](CHANGELOG.md) lists what came later under
 ---
 
 ## From artwork to a finished character
+
+Draw each thing that moves as its own part, complete even where another part covers it.
+Imeru has 36:
+
+![Hair, clothes, hands, eyes and the other parts of Imeru, each on its own tile](docs/assets/imeru-parts.png)
 
 1. **Import.** **File > Import PSD…** lists every layer, and what the import cannot carry
    over, before anything changes ([From a PSD](#from-a-psd)). Cubism models use
@@ -501,6 +511,10 @@ templates.
 An expression changes parameters on top of sliders and motions: it adds, multiplies or
 overwrites. Turn expressions on in the **Expressions** dock. Several can be active, in the
 order you turned them on. Imeru has seven, including `smile`, `surprised` and `sleepy`.
+
+The same parameters also make faces without an expression, by slider or motion:
+
+![Six faces of Imeru: neutral, happy, surprised, looking aside, sad and winking](docs/assets/imeru-expressions.png)
 
 ### Pose groups
 

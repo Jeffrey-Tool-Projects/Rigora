@@ -51,7 +51,8 @@ def build() -> dict[str, bpy.types.Collection]:
 
 def _show(collections: dict, visible: str, casters: tuple[str, ...] = ()) -> None:
     for name, collection in collections.items():
-        for obj in collection.all_objects:
+        # Changing visibility rebuilds the cache behind all_objects, so list them first.
+        for obj in list(collection.all_objects):
             shown = name == visible
             cast = name in casters
             obj.hide_render = not (shown or cast)

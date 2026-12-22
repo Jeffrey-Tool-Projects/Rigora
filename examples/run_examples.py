@@ -44,7 +44,7 @@ def basic(out: Path) -> dict:
     """PNG → rig, then inspect and validate it."""
     rig = out / "basic.puppet"
     rig.unlink(missing_ok=True)       # puppet-from-png has no --overwrite
-    rigora("puppet-from-png", str(EXAMPLES / "puppet/imeru/artwork/master.png"),
+    rigora("puppet-from-png", str(EXAMPLES / "puppet/imeru/preview.png"),
            "--destination", str(rig), "--cell-size", "64")
     info = rigora("puppet-inspect", str(rig))
     report = rigora("puppet-validate", str(rig))
@@ -56,7 +56,7 @@ def basic(out: Path) -> dict:
 
 
 def advanced_rig(out: Path) -> dict:
-    """The bundled Imeru rig: deformers, bones, physics; diagnose and repair."""
+    """The bundled Imeru rig: deformers, morphs, physics; diagnose and repair."""
     rig = EXAMPLES / "puppet/imeru.puppet"
     info = rigora("puppet-inspect", str(rig))
     doctor = rigora("rig-doctor", str(rig))
@@ -66,7 +66,7 @@ def advanced_rig(out: Path) -> dict:
     rigora("rig-doctor", str(rig), "--fixes", '["safe"]', "--destination", str(repaired),
            "--overwrite")
     expect(rigora("puppet-validate", str(repaired))["valid"], "repaired copy is invalid")
-    expect(len(info["deformers"]) == 6 and len(info["physics_rigs"]) == 3,
+    expect(len(info["deformers"]) == 4 and len(info["physics_rigs"]) == 3,
            f"unexpected Imeru rig: {info}")
     return {"drawables": len(info["drawables"]), "deformers": len(info["deformers"]),
             "physics_rigs": len(info["physics_rigs"]), "findings": len(doctor["findings"])}

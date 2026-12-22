@@ -30,7 +30,7 @@ Values are kept inside the parameter's range. A request is checked completely fi
 then applied as a whole or not at all.
 
 A parameter created this way becomes part of the open character: it is saved with the
-file, and **Undo** does not remove it.
+file, and **Undo** removes it. The pose, expressions and view stay as they are.
 
 Any other request is answered with an `APIError`, `errorID` 5, and the connection
 stays open. That includes hotkeys, expressions, loading or moving models, items, art

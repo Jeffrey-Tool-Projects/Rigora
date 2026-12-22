@@ -31,7 +31,9 @@ def setup_scene(samples: int = 48) -> bpy.types.Scene:
     """An empty scene: EEVEE, transparent film, orthographic front camera, one sun."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    # Blender 4.2 to 4.5 call the same engine BLENDER_EEVEE_NEXT.
+    scene.render.engine = ("BLENDER_EEVEE" if bpy.app.version >= (5, 0, 0)
+                           else "BLENDER_EEVEE_NEXT")
     scene.render.resolution_x, scene.render.resolution_y = W * SCALE, H * SCALE
     scene.render.resolution_percentage = 100
     scene.render.film_transparent = True
