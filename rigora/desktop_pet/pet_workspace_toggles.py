@@ -2,7 +2,7 @@
 
 The slots behind the Window and Live drivers groups: each forwards its
 checkbox / slider / combo to the overlay's setter, and the optional-dependency
-drivers (mic lip-sync, webcam tracking) untick themselves quietly with a status
+drivers (mic lip-sync, webcam tracking, music rhythm) untick themselves quietly with a status
 hint when their package is missing. Also home of the tab's shared ``_tr`` and
 ``_set_quietly`` helpers.
 """
@@ -126,3 +126,17 @@ class PetWorkspaceTogglesMixin:
                 ),
             )
             _set_quietly(self._webcam_check, False)
+
+    def _on_music_toggled(self, checked: bool) -> None:
+        ok = self._ensure_pet_window().set_music_rhythm_enabled(bool(checked))
+        if checked and not ok:
+            self._status.setText(
+                _tr(
+                    "desktop_pet_music_missing",
+                    "Music rhythm needs sounddevice and a Windows loopback device",
+                ),
+            )
+            _set_quietly(self._music_check, False)
+
+    def _on_minigame_toggled(self, checked: bool) -> None:
+        self._ensure_pet_window().set_idle_minigame_enabled(bool(checked))

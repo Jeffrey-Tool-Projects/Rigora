@@ -23,7 +23,7 @@ import logging
 from collections.abc import Callable
 
 from rigora.system.best_effort import best_effort
-from rigora.desktop_pet.click_sfx import ClickSfxPlayer
+from rigora.desktop_pet.click_sfx import SFX_EVENTS, ClickSfxPlayer
 from rigora.desktop_pet.idle_minigame import IdleMinigameDriver
 from rigora.desktop_pet.llm_dialogue import (
     DEFAULT_BASE_URL as LLM_DEFAULT_BASE_URL,
@@ -161,6 +161,25 @@ class ClickSfxController:
         elif self._player is not None:
             self._player.shutdown()
             self._player = None
+
+    def set_sound(self, event: str, path: str) -> None:
+        """Play ``path`` on ``event`` from now on, or nothing when it is empty."""
+        if event not in SFX_EVENTS:
+            raise ValueError(f"unknown sound event: {event!r}")
+        paths = dict(self._host.setting("click_sfx_paths", {}) or {})
+        if path:
+            paths[event] = str(path)
+        else:
+            paths.pop(event, None)
+        self._host.persist(click_sfx_paths=paths)
+        if self._player is not None:
+            self.ensure_player()
+
+    def set_volume(self, volume: float) -> None:
+        """Set and persist the volume (0.0 - 1.0) of every sound."""
+        self._host.persist(click_sfx_volume=max(0.0, min(1.0, float(volume))))
+        if self._player is not None:
+            self.ensure_player()
 
     def shutdown(self) -> None:
         """Stop sounds without changing the saved preference."""

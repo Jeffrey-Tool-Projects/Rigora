@@ -1,7 +1,7 @@
 """Desktop Pet tab — widget construction.
 
 Builds the heading, the Rig group and the tabbed Window / Live drivers /
-Pet script / Global hotkeys pages, restoring each control from the saved pet
+Sounds / Pet script / Global hotkeys / Characters pages, restoring each control from the saved pet
 settings and wiring it to its slot.
 """
 from __future__ import annotations
@@ -58,8 +58,8 @@ class PetWorkspaceUiMixin:
         self._settings_tabs = QTabWidget()
         self._settings_tabs.setObjectName("petSettingsTabs")
         for builder in (self._build_window_group, self._build_drivers_group,
-                        self._build_script_group, self._build_hotkey_group,
-                        self._build_characters_group):
+                        self._build_sounds_group, self._build_script_group,
+                        self._build_hotkey_group, self._build_characters_group):
             group = builder()
             title = group.title()
             page = QWidget()
@@ -211,48 +211,32 @@ class PetWorkspaceUiMixin:
         group = QGroupBox(_tr("desktop_pet_group_drivers", "Live drivers"))
         layout = QVBoxLayout(group)
 
-        self._idle_check = QCheckBox(
-            _tr("desktop_pet_auto_idle", "Auto idle (breath + drift)"),
+        # The saved drivers are ticked when the pet window starts them.
+        rows = (
+            ("_idle_check", "desktop_pet_auto_idle", "Auto idle (breath + drift)",
+             self._on_idle_toggled),
+            ("_idle_motion_check", "desktop_pet_idle_motion", "Idle motions (random cycle)",
+             self._on_idle_motion_toggled),
+            ("_blink_check", "desktop_pet_auto_blink", "Auto-blink", self._on_blink_toggled),
+            ("_drag_check", "desktop_pet_drag_track", "Drag-track head (look at cursor)",
+             self._on_drag_toggled),
+            ("_gaze_check", "desktop_pet_mouse_gaze", "Mouse gaze (eyes follow cursor)",
+             self._on_gaze_toggled),
+            ("_minigame_check", "desktop_pet_idle_minigame",
+             "Idle minigame (looks around and gets sleepy when left alone)",
+             self._on_minigame_toggled),
+            ("_mic_check", "desktop_pet_mic_lipsync", "Mic lip-sync (needs sounddevice)",
+             self._on_mic_toggled),
+            ("_music_check", "desktop_pet_music_rhythm",
+             "Music rhythm (sways to what the computer plays; needs sounddevice)",
+             self._on_music_toggled),
+            ("_webcam_check", "desktop_pet_webcam",
+             "Webcam tracking (needs opencv-python + mediapipe)", self._on_webcam_toggled),
         )
-        self._idle_check.toggled.connect(self._on_idle_toggled)
-        layout.addWidget(self._idle_check)
-
-        self._idle_motion_check = QCheckBox(
-            _tr("desktop_pet_idle_motion", "Idle motions (random cycle)"),
-        )
-        self._idle_motion_check.toggled.connect(self._on_idle_motion_toggled)
-        layout.addWidget(self._idle_motion_check)
-
-        self._blink_check = QCheckBox(_tr("desktop_pet_auto_blink", "Auto-blink"))
-        self._blink_check.toggled.connect(self._on_blink_toggled)
-        layout.addWidget(self._blink_check)
-
-        self._drag_check = QCheckBox(
-            _tr("desktop_pet_drag_track", "Drag-track head (look at cursor)"),
-        )
-        self._drag_check.toggled.connect(self._on_drag_toggled)
-        layout.addWidget(self._drag_check)
-
-        self._gaze_check = QCheckBox(
-            _tr("desktop_pet_mouse_gaze", "Mouse gaze (eyes follow cursor)"),
-        )
-        self._gaze_check.toggled.connect(self._on_gaze_toggled)
-        layout.addWidget(self._gaze_check)
-
-        self._mic_check = QCheckBox(
-            _tr("desktop_pet_mic_lipsync", "Mic lip-sync (needs sounddevice)"),
-        )
-        self._mic_check.toggled.connect(self._on_mic_toggled)
-        layout.addWidget(self._mic_check)
-
-        self._webcam_check = QCheckBox(
-            _tr(
-                "desktop_pet_webcam",
-                "Webcam tracking (needs opencv-python + mediapipe)",
-            ),
-        )
-        self._webcam_check.toggled.connect(self._on_webcam_toggled)
-        layout.addWidget(self._webcam_check)
+        for attr, key, fallback, on_toggle in rows:
+            box = self._window_check(_tr(key, fallback), None, on_toggle)
+            setattr(self, attr, box)
+            layout.addWidget(box)
         return group
 
     def _build_script_group(self) -> QGroupBox:

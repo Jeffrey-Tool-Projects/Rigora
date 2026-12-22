@@ -34,6 +34,7 @@ from rigora.desktop_pet.pet_workspace_hotkeys import (
     hotkey_conflict_notice,
     saved_hotkeys,
 )
+from rigora.desktop_pet.pet_workspace_sounds import PetWorkspaceSoundsMixin
 from rigora.desktop_pet.pet_workspace_toggles import PetWorkspaceTogglesMixin, _set_quietly
 from rigora.desktop_pet.pet_workspace_characters import PetWorkspaceCharactersMixin
 from rigora.desktop_pet.pet_workspace_ui import PetWorkspaceUiMixin
@@ -68,12 +69,15 @@ _DRIVER_CHECKS = {
     "auto_blink": "_blink_check",
     "drag_track": "_drag_check",
     "mouse_gaze": "_gaze_check",
+    "idle_minigame": "_minigame_check",
     "mic_lipsync": "_mic_check",
+    "music_rhythm": "_music_check",
     "webcam_tracking": "_webcam_check",
 }
-# Drivers the pet restarts by itself when it is created; the others need an
-# optional package and are started by ticking their checkbox.
-_SELF_RESTORED_DRIVERS = ("auto_idle", "idle_motion", "auto_blink", "drag_track", "mouse_gaze")
+# Drivers the pet restarts by itself when it is created; the microphone and the
+# camera are started by ticking their checkbox.
+_SELF_RESTORED_DRIVERS = ("auto_idle", "idle_motion", "auto_blink", "drag_track", "mouse_gaze",
+                          "music_rhythm", "idle_minigame")
 
 
 def _mirror_number(tab, key: str, value) -> None:
@@ -91,6 +95,7 @@ class PetWorkspace(
     PetWorkspaceCharactersMixin,
     PetWorkspaceUiMixin,
     PetWorkspaceFilesMixin,
+    PetWorkspaceSoundsMixin,
     PetWorkspaceTogglesMixin,
     PetWorkspaceHotkeysMixin,
     QWidget,
@@ -145,17 +150,9 @@ class PetWorkspace(
         read its own state from settings during __init__; this is
         about syncing the workspace's checkboxes."""
         drivers = settings.get("drivers", {}) or {}
-        for key, checkbox in (
-            ("auto_idle", self._idle_check),
-            ("idle_motion", self._idle_motion_check),
-            ("auto_blink", self._blink_check),
-            ("drag_track", self._drag_check),
-            ("mouse_gaze", self._gaze_check),
-            ("mic_lipsync", self._mic_check),
-            ("webcam_tracking", self._webcam_check),
-        ):
+        for key, attr in _DRIVER_CHECKS.items():
             if drivers.get(key):
-                checkbox.setChecked(True)
+                getattr(self, attr).setChecked(True)
 
     # ---- pet-window lifecycle ----------------------------------
 
@@ -216,6 +213,9 @@ class PetWorkspace(
             return
         if key in ("opacity", "snap_threshold"):
             _mirror_number(self, key, value)
+            return
+        if key.startswith("click_sfx"):
+            self._show_sounds()
             return
         attr = _WINDOW_CHECKS.get(key)
         if attr is None:
