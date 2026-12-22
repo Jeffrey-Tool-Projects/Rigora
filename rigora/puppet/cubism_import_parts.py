@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rigora.puppet.cubism_import_common import CubismFormatError, _read_json
+from rigora.puppet.cubism_import_common import (
+    CubismFormatError,
+    _read_json,
+    malformed_as_cubism_error,
+)
 from rigora.puppet.document import PoseGroup
 
 
@@ -13,6 +17,7 @@ from rigora.puppet.document import PoseGroup
 # ---------------------------------------------------------------------------
 
 
+@malformed_as_cubism_error
 def load_pose3(path: str | Path) -> list[PoseGroup]:
     """Parse a Cubism ``.pose3.json`` into a list of :class:`PoseGroup`.
 
@@ -60,6 +65,7 @@ def _pose_group_drawables(group: list) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+@malformed_as_cubism_error
 def load_cdi3(path: str | Path) -> dict[str, str]:
     """Parse a Cubism ``.cdi3.json`` display-info file into a
     ``{id: name}`` mapping covering parameters, parameter groups,

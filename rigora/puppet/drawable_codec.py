@@ -15,7 +15,7 @@ from rigora.puppet.drawable_deformation import (
     _parse_bone_weights,
     _parse_vertex_morphs,
 )
-from rigora.puppet.format_values import PuppetFormatError, _require_keys
+from rigora.puppet.format_values import PuppetFormatError, _optional_str, _require_keys
 
 
 def _parse_drawable(raw: dict) -> Drawable:
@@ -61,7 +61,7 @@ def _parse_drawable(raw: dict) -> Drawable:
         uvs=[(float(u), float(v)) for u, v in raw["uvs"]],
         draw_order=int(raw["draw_order"]),
         blend_mode=blend,
-        clip_mask=raw.get("clip_mask"),
+        clip_mask=_optional_str(raw, "clip_mask", f"drawable {raw['id']!r}"),
         visible=bool(raw.get("visible", True)),
         opacity=float(raw.get("opacity", 1.0)),
         bone_weights=bone_weights,

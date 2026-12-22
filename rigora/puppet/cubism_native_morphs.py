@@ -134,10 +134,12 @@ def _emit_opacity_curve(
     # The curve must be the gate, not the authored base. A drawable
     # hidden at rest gets opacity=0.0 from the converter;
     # resolve_drawable_opacity multiplies that by the curve, so
-    # 0 * 1 = 0 and the curve does nothing. Force visible + opaque so
-    # the curve has the only say.
+    # 0 * 1 = 0 and the curve does nothing. Force it visible + opaque so
+    # the curve has the only say. One that shows at rest keeps its own
+    # opacity: a half-transparent part must not turn solid.
+    if not vd:
+        drawable.opacity = 1.0
     drawable.visible = True
-    drawable.opacity = 1.0
 
 
 def _attach_visibility_keys(

@@ -17,8 +17,8 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from rigora.puppet.document import Drawable, PuppetDocument
-from rigora.puppet.mesh_edit import _invalidate_rest_cache, remap_vertex_data
+from rigora.puppet.document import Drawable, PuppetDocument, forget_runtime_arrays
+from rigora.puppet.mesh_edit import remap_vertex_data
 from rigora.puppet.symmetrize import mirror_id
 
 _MORPH_SIDES = ("delta_at_min", "delta_at_max")
@@ -95,7 +95,7 @@ def translate_vertices(
         x, y = drawable.vertices[index]
         drawable.vertices[index] = (float(x) + dx, float(y) + dy)
     if moved:
-        _invalidate_rest_cache(drawable)
+        forget_runtime_arrays(drawable)
     return moved
 
 
@@ -109,7 +109,7 @@ def mirror_vertices(
         x, y = drawable.vertices[index]
         drawable.vertices[index] = (2.0 * axis_x - float(x), float(y))
     if moved:
-        _invalidate_rest_cache(drawable)
+        forget_runtime_arrays(drawable)
     return moved
 
 
@@ -335,5 +335,5 @@ def delete_vertices(drawable: Drawable, remove: Iterable[int]) -> TopologyImpact
         if not gone & set(tri) and all(i in new_index for i in tri):
             indices.extend(new_index[i] for i in tri)
     drawable.indices = indices
-    _invalidate_rest_cache(drawable)
+    forget_runtime_arrays(drawable)
     return impact

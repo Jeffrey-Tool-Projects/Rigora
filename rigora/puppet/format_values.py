@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import json
+import zipfile
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 
@@ -9,10 +13,44 @@ class PuppetFormatError(ValueError):
     """Raised when a ``.puppet`` archive doesn't conform to the v1 schema."""
 
 
+# What reading a damaged archive can raise besides PuppetFormatError. The parsers are
+# strict but not exhaustive (a manifest that is a list, a non-numeric size, a truncated
+# pair), and zipfile reports damage as zlib.error, EOFError, NotImplementedError (an
+# unknown compression method) or RuntimeError (an encrypted entry). A RecursionError
+# from nested JSON is a RuntimeError too.
+DAMAGED_ARCHIVE_ERRORS = (
+    KeyError, TypeError, AttributeError, ValueError, IndexError, OverflowError,
+    RuntimeError, EOFError, zlib.error, zipfile.BadZipFile)
+
+
+@contextmanager
+def damage_as_format_error(what: str) -> Iterator[None]:
+    """Report every structural fault as :class:`PuppetFormatError`, which callers handle."""
+    try:
+        yield
+    except PuppetFormatError:
+        raise
+    except DAMAGED_ARCHIVE_ERRORS as exc:
+        raise PuppetFormatError(f"malformed puppet archive{what}: {exc}") from exc
+
+
+def member_path(directory: str, name: str) -> str:
+    """Archive path of a named JSON member. ``zipfile`` stores a backslash as a slash
+    on Windows and as itself elsewhere; writing a slash makes both read the same."""
+    return f"{directory}{name}.json".replace("\\", "/")
+
+
 def _require_keys(raw: dict, keys: tuple[str, ...], label: str) -> None:
     missing = [k for k in keys if k not in raw]
     if missing:
         raise PuppetFormatError(f"{label} missing required keys: {missing}")
+
+
+def _optional_str(raw: dict, key: str, label: str) -> str | None:
+    value = raw.get(key)
+    if value is not None and not isinstance(value, str):
+        raise PuppetFormatError(f"{label}: {key!r} must be a string or null, got {value!r}")
+    return value
 
 
 def _require_list(manifest: dict, key: str) -> list:
@@ -29,10 +67,14 @@ def _xy(raw: Any) -> tuple[float, float]:
 
 
 def _dumps(payload: dict) -> bytes:
-    """Stable, human-readable JSON for git diffs."""
-    return json.dumps(
-        payload, indent=2, sort_keys=False, ensure_ascii=False,
-    ).encode("utf-8")
+    """Stable, human-readable JSON for git diffs. A NaN or infinity is an error here,
+    because the loader would refuse the saved file."""
+    try:
+        text = json.dumps(payload, indent=2, sort_keys=False, ensure_ascii=False,
+                          allow_nan=False)
+    except ValueError as exc:
+        raise ValueError(f"the puppet holds a number that cannot be saved ({exc})") from exc
+    return text.encode("utf-8")
 
 
 def _parameter_name(entry: Any, label: str) -> str:

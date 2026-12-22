@@ -5,7 +5,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rigora.puppet.cubism_import_common import CubismFormatError, _read_json
+from rigora.puppet.cubism_import_common import (
+    CubismFormatError,
+    _read_json,
+    malformed_as_cubism_error,
+)
 from rigora.puppet.document import (
     Expression,
     ExpressionParam,
@@ -32,6 +36,7 @@ _CUBISM_BLEND_TO_MODE: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
+@malformed_as_cubism_error
 def load_motion3(path: str | Path, *, name: str | None = None) -> Motion:
     """Parse one Cubism ``.motion3.json`` into our :class:`Motion`.
 
@@ -136,6 +141,7 @@ def _consume_segment(
 # ---------------------------------------------------------------------------
 
 
+@malformed_as_cubism_error
 def load_exp3(path: str | Path, *, name: str | None = None) -> Expression:
     """Parse one Cubism ``.exp3.json`` into our :class:`Expression`."""
     p = Path(path)

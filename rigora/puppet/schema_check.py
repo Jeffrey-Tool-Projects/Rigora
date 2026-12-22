@@ -2,7 +2,7 @@
 
 Checks ``$ref`` (to ``#/$defs/...``), ``type``, ``enum``, ``const``,
 ``properties``, ``required``, ``additionalProperties``, ``items``,
-``minItems``, ``maxItems``, ``minimum``, ``maximum``, ``minLength``,
+``minItems``, ``maxItems``, ``minimum``, ``exclusiveMinimum``, ``maximum``, ``minLength``,
 ``allOf``, ``anyOf`` and ``if`` / ``then`` — enough for
 :mod:`rigora.puppet.format_schema` without a third-party package, so the
 CLI and the MCP server can validate a file with the default dependencies.
@@ -71,6 +71,8 @@ def _check_value(instance: Any, schema: dict, _root: dict, path: str) -> list[st
     if _TYPES["number"](instance):
         if "minimum" in schema and instance < schema["minimum"]:
             errors.append(f"{path}: {instance} is below the minimum {schema['minimum']}")
+        if "exclusiveMinimum" in schema and not instance > schema["exclusiveMinimum"]:
+            errors.append(f"{path}: {instance} must be above {schema['exclusiveMinimum']}")
         if "maximum" in schema and instance > schema["maximum"]:
             errors.append(f"{path}: {instance} is above the maximum {schema['maximum']}")
     if isinstance(instance, str) and len(instance) < schema.get("minLength", 0):

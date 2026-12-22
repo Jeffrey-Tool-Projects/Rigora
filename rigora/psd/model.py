@@ -75,6 +75,9 @@ class PsdEmptyRecord:
     info_keys: tuple[str, ...] = ()
     group: str | None = None
     group_path: tuple[str, ...] = ()
+    clipping: bool = False
+    layers_below: int = 0
+    """How many layers with pixels lie below it, which places it in the stack."""
 
 
 @dataclass

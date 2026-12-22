@@ -43,6 +43,8 @@ def _load_motion_entry(
 
 def _load_referenced_motions(base: Path, motions_raw: dict) -> list[Motion]:
     out: list[Motion] = []
+    if not isinstance(motions_raw, dict):       # the preview reports this and goes on
+        return out
     for group_name, entries in motions_raw.items():
         if not isinstance(entries, list):
             continue
@@ -92,7 +94,7 @@ def _parse_hit_areas(hit_raw: list) -> list[HitArea]:
             continue
         drawable_id = entry.get("Id")
         name = entry.get("Name") or drawable_id
-        if not isinstance(drawable_id, str):
+        if not isinstance(drawable_id, str) or not drawable_id:
             continue
         out.append(HitArea(id=str(name), drawables=[str(drawable_id)]))
     return out

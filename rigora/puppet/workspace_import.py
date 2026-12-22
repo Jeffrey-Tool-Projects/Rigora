@@ -36,6 +36,7 @@ from rigora.puppet.import_preview_dialog import (
     build_psd_preview_dialog,
 )
 from rigora.puppet.psd_import import PsdImportPlan, plan_psd_import
+from rigora.puppet.takes import unique_name
 from rigora.system.settings import user_setting_dict
 
 
@@ -374,9 +375,13 @@ class PuppetImportMixin:
             apply_bundle(doc, load_model3(path_str))
             return None
         if lower.endswith(".motion3.json"):
-            doc.motions.append(load_motion3(path_str))
+            motion = load_motion3(path_str)
+            motion.name = unique_name(motion.name, (m.name for m in doc.motions))
+            doc.motions.append(motion)
         elif lower.endswith(".exp3.json"):
-            doc.expressions.append(load_exp3(path_str))
+            expression = load_exp3(path_str)
+            expression.name = unique_name(expression.name, (e.name for e in doc.expressions))
+            doc.expressions.append(expression)
         elif lower.endswith(".physics3.json"):
             doc.physics_rigs.extend(load_physics3(path_str))
         elif lower.endswith(".pose3.json"):

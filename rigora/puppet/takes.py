@@ -8,6 +8,7 @@ silent overwrite.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -33,7 +34,12 @@ def new_take_info(source: str, *, fps: float | None = None, inputs: list[str] | 
 
 
 def unique_motion_name(document: PuppetDocument, name: str) -> str:
-    taken = {m.name for m in document.motions}
+    return unique_name(name, (m.name for m in document.motions))
+
+
+def unique_name(name: str, existing: Iterable[str]) -> str:
+    """``name``, or ``name (2)`` and so on when it is already used."""
+    taken = set(existing)
     if name not in taken:
         return name
     index = 2

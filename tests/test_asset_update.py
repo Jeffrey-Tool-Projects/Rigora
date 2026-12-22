@@ -239,3 +239,53 @@ def test_update_inside_a_transaction_undoes_completely(tmp_path):
     assert to_zip_bytes(session.document) == original
     session.redo()
     assert session.document.drawable("eye") is not None
+
+
+def test_a_split_layer_is_a_possible_rename_not_a_crash(tmp_path):
+    old, new = tmp_path / "old.psd", tmp_path / "new.psd"
+    save_psd_stack(old, SIZE, [_layer("face", (2, 2, 12, 12), (1, 2, 3))])
+    save_psd_stack(new, SIZE, [_layer("face_line", (2, 2, 12, 12), (1, 2, 3)),
+                               _layer("face_color", (2, 2, 12, 11), (4, 5, 6))])
+    doc = plan_psd_import(old).build(enable_auto_rig=False)
+    plan = plan_asset_update(doc, plan_psd_import(new))
+    assert {c.key: c.conflicts for c in plan.changes} == {
+        "face": ("possible_rename",), "+face_line": ("possible_rename",),
+        "+face_color": ("possible_rename",)}
+    merged = plan_asset_update(plan_psd_import(new).build(enable_auto_rig=False),
+                               plan_psd_import(old))
+    assert all(c.conflicts == ("possible_rename",) for c in merged.changes)
+
+
+def test_a_rebuilt_mesh_is_drawn_at_its_new_place(tmp_path):
+    from rigora.puppet.runtime import compose_all_drawables
+    old, new = tmp_path / "old.psd", tmp_path / "new.psd"
+    save_psd_stack(old, SIZE, [_layer("a", (2, 2, 8, 8), (1, 2, 3))])
+    save_psd_stack(new, SIZE, [_layer("a", (10, 4, 18, 14), (1, 2, 3))])
+    doc = plan_psd_import(old).build(enable_auto_rig=False)
+    compose_all_drawables(doc, {})
+    apply_asset_update(doc, plan_asset_update(doc, plan_psd_import(new)), {"a": "rebuild"})
+    assert compose_all_drawables(doc, {})["a"].tolist() == [[10, 4], [18, 4], [18, 14], [10, 14]]
+
+
+def test_added_layers_look_as_a_fresh_import_would(tmp_path):
+    old, new = tmp_path / "old.psd", tmp_path / "new.psd"
+    save_psd_stack(old, SIZE, [_layer("face", (2, 2, 12, 12), (1, 2, 3)),
+                               _layer("hat_old", (3, 0, 10, 3), (9, 9, 9))])
+    blush = _layer("blush", (3, 3, 6, 6), (200, 0, 0))
+    blush.clipping = True
+    save_psd_stack(new, SIZE, [
+        _layer("skin", (2, 2, 12, 12), (1, 2, 3)), blush,
+        _layer("hat_new", (3, 0, 10, 3), (9, 9, 9)),
+        GroupEnd(), GroupEnd(), _layer("ribbon", (5, 0, 7, 2), (0, 200, 0)),
+        GroupHeader("inner"), GroupHeader("extras", visible=False, opacity=0.5)])
+    doc = plan_psd_import(old).build(enable_auto_rig=False)
+    mapping = {"face": "skin", "hat_old": "hat_new"}
+    apply_asset_update(doc, plan_asset_update(doc, plan_psd_import(new), mapping=mapping))
+    assert doc.drawable("blush").clip_mask == "face"
+    order = {d.id: d.draw_order for d in doc.drawables}
+    assert order["face"] < order["blush"] < order["hat_old"] < order["ribbon"]
+    parts = {p.id: p for p in doc.parts}
+    assert not parts["extras"].visible and parts["extras"].opacity == pytest.approx(0.5, abs=0.01)
+    assert parts["extras"].children == ["inner"] and parts["inner"].drawables == ["ribbon"]
+    with pytest.raises(ValueError, match="unknown drawables: typo"):
+        plan_asset_update(doc, plan_psd_import(new), mapping={"typo": "skin"})

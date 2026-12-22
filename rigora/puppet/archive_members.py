@@ -11,7 +11,7 @@ from rigora.puppet.document import (
     Motion,
     PhysicsRig,
 )
-from rigora.puppet.format_values import PuppetFormatError
+from rigora.puppet.format_values import PuppetFormatError, member_path
 from rigora.puppet.physics_codec import _parse_physics_rig
 
 _PUPPET_JSON = "puppet.json"
@@ -49,6 +49,8 @@ def _load_named_entries(
     members = set(zf.namelist())
     for name in names:
         path = f"{directory}{name}.json"
+        if path not in members:
+            path = member_path(directory, str(name))
         if path not in members:
             raise PuppetFormatError(f"{label} {name!r} listed but {path} missing")
         raw = _read_json(zf, path)

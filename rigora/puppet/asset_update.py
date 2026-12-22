@@ -32,8 +32,8 @@ from pathlib import Path
 
 import numpy as np
 
-from rigora.puppet.document import Drawable, PuppetDocument
-from rigora.puppet.psd_import import PsdImportPlan, crop_to_png_bytes
+from rigora.puppet.document import Drawable, Part, PuppetDocument, forget_runtime_arrays
+from rigora.puppet.psd_import import PsdImportPlan, crop_to_png_bytes, quad_geometry
 from rigora.puppet.psd_import_report import LayerPreview
 
 ACTION_UPDATE = "update"
@@ -212,6 +212,9 @@ def plan_asset_update(
     unknown = [src for src in mapping.values() if src not in layers]
     if unknown:
         raise ValueError(f"mapping names unknown source layers: {', '.join(unknown)}")
+    absent = [key for key in mapping if document.drawable(key) is None]
+    if absent:
+        raise ValueError(f"mapping names unknown drawables: {', '.join(absent)}")
     pairs = {d.id: layers.get(mapping.get(d.id, d.id)) for d in document.drawables}
     used_sources = {layer.drawable_id for layer in pairs.values() if layer is not None}
     shared = _shared_textures(document)
@@ -298,13 +301,12 @@ def _flag_renames(changes: list[AssetChange]) -> None:
     probably a renamed layer the caller should map instead."""
     gone = [c for c in changes if c.kind == KIND_NOT_IN_SOURCE and c.texture_rect]
     new = [c for c in changes if c.kind == KIND_NEW]
-    for g in gone:
-        for n in new:
-            if _overlap(g.texture_rect, n.new_bounds) >= _RENAME_OVERLAP:
-                for target in (g, n):
-                    index = changes.index(target)
-                    if "possible_rename" not in changes[index].conflicts:
-                        changes[index] = _with_conflict(changes[index], "possible_rename")
+    # One layer can match several, when it was split or two were merged.
+    flagged = {change.key for g in gone for n in new
+               if _overlap(g.texture_rect, n.new_bounds) >= _RENAME_OVERLAP
+               for change in (g, n)}
+    changes[:] = [_with_conflict(c, "possible_rename") if c.key in flagged else c
+                  for c in changes]
 
 
 def _with_conflict(change: AssetChange, code: str) -> AssetChange:
@@ -339,6 +341,7 @@ def apply_asset_update(
     _check_document_unchanged(document, update)
     plan = update._plan
     result = AssetUpdateResult()
+    placed = {c.source_id: c.drawable_id for c in update.changes if c.drawable_id and c.source_id}
     for change in update.changes:
         action = chosen[change.key]
         if action in (ACTION_SKIP, ACTION_KEEP):
@@ -353,7 +356,8 @@ def apply_asset_update(
             result.dropped[change.drawable_id] = _rebuild(document, change, plan)
             result.rebuilt.append(change.drawable_id)
         else:
-            result.added.append(_add(document, change, plan))
+            placed[change.source_id] = _add(document, change, plan, placed)
+            result.added.append(placed[change.source_id])
     return result
 
 
@@ -396,11 +400,6 @@ def _update_in_place(document: PuppetDocument, change: AssetChange, plan: PsdImp
         ]
 
 
-def _quad(bounds: tuple[int, int, int, int]) -> list[tuple[float, float]]:
-    x0, y0, x1, y1 = (float(v) for v in bounds)
-    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-
-
 def _rebuild(document: PuppetDocument, change: AssetChange, plan: PsdImportPlan) -> list[str]:
     drawable = document.drawable(change.drawable_id)
     layer = _source_layer(plan, change.source_id)
@@ -413,16 +412,19 @@ def _rebuild(document: PuppetDocument, change: AssetChange, plan: PsdImportPlan)
     if "shared_texture" in change.conflicts or texture not in document.textures:
         texture = _free_texture_path(document, drawable.id)
     drawable.texture = texture
-    drawable.vertices = _quad(layer.bounds)
-    drawable.indices = [0, 1, 2, 0, 2, 3]
-    drawable.uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for name, value in quad_geometry(layer.bounds).items():
+        setattr(drawable, name, value)
     drawable.bone_weights = None
     drawable.vertex_morphs = None
+    forget_runtime_arrays(drawable)
     document.textures[texture] = crop_to_png_bytes(plan.layer_image(layer.index), layer.bounds)
     return dropped
 
 
-def _add(document: PuppetDocument, change: AssetChange, plan: PsdImportPlan) -> str:
+def _add(document: PuppetDocument, change: AssetChange, plan: PsdImportPlan,
+         placed: dict[str, str]) -> str:
+    """Add a new layer as a fresh import would. ``placed`` maps source ids to the
+    drawables that stand for them, which can differ for renamed layers."""
     layer = _source_layer(plan, change.source_id)
     used = {d.id for d in document.drawables}
     drawable_id = layer.drawable_id
@@ -431,29 +433,45 @@ def _add(document: PuppetDocument, change: AssetChange, plan: PsdImportPlan) -> 
         drawable_id = f"{layer.drawable_id}_{suffix}"
         suffix += 1
     texture = _free_texture_path(document, drawable_id)
-    order = _insert_order(document, plan, layer)
+    order = _insert_order(document, plan, layer, placed)
     document.drawables.append(Drawable(
-        id=drawable_id, texture=texture, vertices=_quad(layer.bounds),
-        indices=[0, 1, 2, 0, 2, 3], uvs=[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        id=drawable_id, texture=texture, **quad_geometry(layer.bounds),
         draw_order=order, blend_mode=layer.blend_mode, opacity=layer.opacity,
+        clip_mask=placed.get(layer.clip_mask),
     ))
     document.textures[texture] = crop_to_png_bytes(plan.layer_image(layer.index), layer.bounds)
-    part_ids = {g.key: g.part_id for g in plan.preview.groups}
-    if layer.group_path:
-        part = next((p for p in document.parts
-                     if p.id == part_ids.get(layer.group_path[-1])), None)
-        if part is not None:
-            part.drawables.append(drawable_id)
+    part = _part_for(document, plan, layer.group_path)
+    if part is not None:
+        part.drawables.append(drawable_id)
     return drawable_id
 
 
-def _insert_order(document: PuppetDocument, plan: PsdImportPlan, layer: LayerPreview) -> int:
+def _part_for(document: PuppetDocument, plan: PsdImportPlan,
+              group_path: tuple[str, ...]) -> Part | None:
+    """The part of the innermost group, creating the ones the puppet lacks so a
+    layer in a new hidden or translucent group looks as it does in the PSD."""
+    groups = {group.key: group for group in plan.preview.groups}
+    parent = None
+    for key in group_path:
+        group = groups[key]
+        part = next((p for p in document.parts if p.id == group.part_id), None)
+        if part is None:
+            part = Part(id=group.part_id, visible=group.visible, opacity=group.opacity)
+            document.parts.append(part)
+            if parent is not None:
+                parent.children.append(part.id)
+        parent = part
+    return parent
+
+
+def _insert_order(document: PuppetDocument, plan: PsdImportPlan, layer: LayerPreview,
+                  placed: dict[str, str]) -> int:
     """Draw right above the nearest existing drawable below it in the PSD."""
     by_id = {d.id: d for d in document.drawables}
     below = [
-        by_id[other.drawable_id].draw_order
+        by_id[placed[other.drawable_id]].draw_order
         for other in plan.preview.imported_layers
-        if other.index < layer.index and other.drawable_id in by_id
+        if other.index < layer.index and other.drawable_id in placed
     ]
     order = below[-1] + 1 if below else min((d.draw_order for d in document.drawables), default=0)
     for drawable in document.drawables:

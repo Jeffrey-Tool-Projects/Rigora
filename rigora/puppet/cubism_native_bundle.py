@@ -18,6 +18,7 @@ from rigora.puppet.cubism_import import (
     load_exp3,
     load_physics3,
 )
+from rigora.puppet.cubism_import_model import _parse_hit_areas
 from rigora.puppet.cubism_native_motions import (
     _collect_manifest_motions,
     _collect_orphan_motions,
@@ -41,7 +42,7 @@ def _load_expression_entry(
     file_ref = entry.get("File")
     if not file_ref:
         return
-    name = entry.get("Name") or Path(file_ref).stem
+    name = entry.get("Name") or Path(file_ref).stem.removesuffix(".exp3")
     for path in (base_dir / file_ref, base_dir / "exp" / file_ref):
         if not path.is_file():
             continue
@@ -81,17 +82,7 @@ def _collect_single_sidecar(
 
 
 def _collect_hit_areas(bundle: CubismBundle, manifest: dict) -> None:
-    from rigora.puppet.document import HitArea
-    for entry in manifest.get("HitAreas") or []:
-        if not isinstance(entry, dict):
-            continue
-        drawable_id = entry.get("Id")
-        if not isinstance(drawable_id, str) or not drawable_id:
-            continue
-        name = entry.get("Name") or drawable_id
-        bundle.hit_areas.append(
-            HitArea(id=str(name), drawables=[str(drawable_id)]),
-        )
+    bundle.hit_areas.extend(_parse_hit_areas(manifest.get("HitAreas") or []))
 
 
 def _attach_cubism_bundle(

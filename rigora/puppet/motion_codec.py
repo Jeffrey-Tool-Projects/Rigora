@@ -9,7 +9,13 @@ from rigora.puppet.document import (
     MotionTrack,
 )
 from rigora.puppet.format_schema import SCHEMA_FIELD, SCHEMA_URLS
-from rigora.puppet.format_values import PuppetFormatError, _dumps, _require_keys, _xy
+from rigora.puppet.format_values import (
+    PuppetFormatError,
+    _dumps,
+    _optional_str,
+    _require_keys,
+    _xy,
+)
 
 
 def _parse_motion(name: str, raw: dict) -> Motion:
@@ -21,8 +27,8 @@ def _parse_motion(name: str, raw: dict) -> Motion:
         tracks=[_parse_track(t) for t in raw["tracks"]],
         fade_in_duration=float(raw.get("fade_in_duration", 0.0)),
         fade_out_duration=float(raw.get("fade_out_duration", 0.0)),
-        sound_path=raw.get("sound_path"),
-        group=raw.get("group"),
+        sound_path=_optional_str(raw, "sound_path", f"motion {name}"),
+        group=_optional_str(raw, "group", f"motion {name}"),
         take=_parse_take(raw.get("take"), name),
     )
 

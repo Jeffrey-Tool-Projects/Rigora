@@ -42,6 +42,9 @@ _ADJUSTMENT_KEYS = frozenset({
 })
 
 
+_FILL_KEYS = frozenset({"SoCo", "GdFl", "PtFl"})
+
+
 @dataclass(frozen=True)
 class LayerPreview:
     """One PSD layer record and the drawable it becomes, if any."""
@@ -184,6 +187,11 @@ def _geometry_differences(
             f"stored as drawable '{drawable_id}' (ids allow A-Z, a-z, 0-9, '_' and '-', "
             "and must be unique)", SEVERITY_INFO))
     return found
+
+
+def is_empty_pixel_layer(record: PsdEmptyRecord) -> bool:
+    """A layer that merely has no pixels, unlike an adjustment or fill layer."""
+    return not set(record.info_keys) & (_ADJUSTMENT_KEYS | _FILL_KEYS)
 
 
 def skipped_layer_difference(

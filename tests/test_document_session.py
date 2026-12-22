@@ -210,3 +210,100 @@ def test_recovery_after_process_exit(tmp_path):
         assert store.load(candidates[0]).size == (123, 456)
     finally:
         store.close()
+
+
+def _rig_session(vertices=50, drawables=4):
+    from rigora.puppet.document import Drawable
+    points = [(float(i), float(i)) for i in range(vertices)]
+    session = DocumentSession()
+    session.bind(PuppetDocument(drawables=[
+        Drawable(f"d{i}", "t", list(points), [0, 1, 2], list(points),
+                 bone_weights={"b": [1.0] * vertices},
+                 vertex_morphs=[{"parameter": "x", "delta_at_max": list(points)}])
+        for i in range(drawables)]), saved=True)
+    return session
+
+
+def test_history_shares_what_an_edit_did_not_touch():
+    session = _rig_session()
+    before = session._current.document.drawables   # noqa: SLF001
+    session.document.drawables[2].vertices[0] = (9.0, 9.0)
+    session.checkpoint("Move")
+    after = session._current.document.drawables    # noqa: SLF001
+    assert [a is b for a, b in zip(before, after, strict=True)] == [True, True, False, True]
+    del session.document.drawables[0]
+    session.checkpoint("Delete")
+    assert all(any(d is old for old in after)
+               for d in session._current.document.drawables)   # noqa: SLF001
+    one_step = session.history_bytes
+    session.document.drawables[0].opacity = 0.5
+    session.checkpoint("Fade")
+    assert session.history_bytes < one_step * 1.5
+
+
+def test_live_edits_never_reach_history_or_the_saved_copy():
+    session = _rig_session()
+    original = deepcopy(session.document)
+    drawable = session.document.drawables[1]
+    drawable.vertices[0] = (7.0, 7.0)
+    drawable.bone_weights["b"][3] = 0.25
+    drawable.vertex_morphs[0]["delta_at_max"][1] = (5.0, 5.0)
+    session.checkpoint("Edit")
+    edited = deepcopy(session.document)
+    assert session.undo() and session.document == original and not session.dirty
+    session.document.drawables[1].vertices[2] = (3.0, 3.0)      # touch the restored copy
+    session.undo()
+    assert session.document == original
+    assert session.redo() and session.redo() is False
+    session.undo()
+    assert session.document == original != edited
+
+
+def test_points_kept_as_lists_are_copied_too():
+    session = _rig_session()
+    session.document.drawables[0].vertices = [[0.0, 0.0], [1.0, 1.0]]
+    session.checkpoint("Lists")
+    session.document.drawables[0].vertices[0][0] = 5.0
+    assert session.dirty and session.checkpoint("Nudge")
+    session.undo()
+    assert session.document.drawables[0].vertices[0] == [0.0, 0.0]
+
+
+def test_an_empty_recovery_folder_is_removed_on_close(tmp_path):
+    root = tmp_path / "recovery"
+    store = RecoveryStore(root)
+    store.close()
+    store.close()
+    assert list(root.iterdir()) == []
+
+
+@pytest.mark.parametrize("damage", ["flip", "encrypted", "nested"])
+def test_one_damaged_recovery_copy_does_not_hide_the_others(tmp_path, damage):
+    import zipfile
+    root = tmp_path / "recovery"
+    stores = [RecoveryStore(root), RecoveryStore(root)]
+    for index, store in enumerate(stores):
+        session = session_with_document()
+        session.document.parameters[0].id = f"p{index}"
+        archive = store.write(session)
+        store.close()
+    if damage == "nested":
+        with zipfile.ZipFile(archive, "w") as broken:
+            broken.writestr("recovery.json", "[" * 100_000)
+    else:
+        with zipfile.ZipFile(archive) as whole:
+            info = whole.getinfo("puppet.json")
+        data = bytearray(archive.read_bytes())
+        if damage == "flip":
+            start = info.header_offset + 30 + len("puppet.json")
+            data[start:start + 40] = b"\xff" * 40
+        else:
+            index = data.rfind(b"PK\x01\x02", 0, data.rfind(b"puppet.json"))
+            data[index + 8] |= 1
+        archive.write_bytes(bytes(data))
+    reader = RecoveryStore(root)
+    try:
+        candidates, errors = reader.candidates()
+        assert len(candidates) == 1 and len(errors) == 1
+    finally:
+        reader.close()

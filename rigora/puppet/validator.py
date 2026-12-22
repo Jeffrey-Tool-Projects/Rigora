@@ -70,6 +70,7 @@ def validate(document: PuppetDocument) -> list[Issue]:
 
 def _check_drawables(document: PuppetDocument, issues: list[Issue]) -> None:
     seen: set[str] = set()
+    drawable_ids = _drawable_ids(document)
     for drawable in document.drawables:
         if drawable.id in seen:
             issues.append(Issue(
@@ -84,7 +85,7 @@ def _check_drawables(document: PuppetDocument, issues: list[Issue]) -> None:
                 f"opacity {drawable.opacity} outside [0, 1]",
                 f"drawable:{drawable.id}",
             ))
-        if drawable.clip_mask and not _drawable_exists(document, drawable.clip_mask):
+        if drawable.clip_mask and drawable.clip_mask not in drawable_ids:
             issues.append(Issue(
                 "error", "clip_mask_not_found",
                 f"clip_mask {drawable.clip_mask!r} not in document",
@@ -111,6 +112,8 @@ def _check_textures(document: PuppetDocument, issues: list[Issue]) -> None:
 
 def _check_deformers(document: PuppetDocument, issues: list[Issue]) -> None:
     seen: set[str] = set()
+    drawable_ids = _drawable_ids(document)
+    deformer_ids = {d.id for d in document.deformers}
     for deformer in document.deformers:
         if deformer.id in seen:
             issues.append(Issue(
@@ -120,13 +123,13 @@ def _check_deformers(document: PuppetDocument, issues: list[Issue]) -> None:
             ))
         seen.add(deformer.id)
         for drawable_id in deformer.drawables:
-            if not _drawable_exists(document, drawable_id):
+            if drawable_id not in drawable_ids:
                 issues.append(Issue(
                     "error", "deformer_orphan_drawable",
                     f"deformer targets drawable {drawable_id!r} which isn't in the document",
                     f"deformer:{deformer.id}",
                 ))
-        if deformer.parent and deformer.parent not in {d.id for d in document.deformers}:
+        if deformer.parent and deformer.parent not in deformer_ids:
             issues.append(Issue(
                 "error", "deformer_orphan_parent",
                 f"parent {deformer.parent!r} not in document deformers",
@@ -223,9 +226,10 @@ def _check_motions(document: PuppetDocument, issues: list[Issue]) -> None:
 
 
 def _check_pose_groups(document: PuppetDocument, issues: list[Issue]) -> None:
+    drawable_ids = _drawable_ids(document)
     for group in document.pose_groups:
         for drawable_id in group.drawables:
-            if not _drawable_exists(document, drawable_id):
+            if drawable_id not in drawable_ids:
                 issues.append(Issue(
                     "warning", "pose_group_orphan_drawable",
                     f"pose group lists drawable {drawable_id!r} which isn't in the document",
@@ -234,12 +238,13 @@ def _check_pose_groups(document: PuppetDocument, issues: list[Issue]) -> None:
 
 
 def _check_hit_areas(document: PuppetDocument, issues: list[Issue]) -> None:
+    drawable_ids = _drawable_ids(document)
     motion_names = {m.name for m in document.motions}
     motion_groups = {m.group for m in document.motions if m.group}
     expression_names = {e.name for e in document.expressions}
     for area in document.hit_areas:
         for drawable_id in area.drawables:
-            if not _drawable_exists(document, drawable_id):
+            if drawable_id not in drawable_ids:
                 issues.append(Issue(
                     "warning", "hit_area_orphan_drawable",
                     f"hit area drawable {drawable_id!r} not in document",
@@ -260,10 +265,11 @@ def _check_hit_areas(document: PuppetDocument, issues: list[Issue]) -> None:
 
 
 def _check_parts(document: PuppetDocument, issues: list[Issue]) -> None:
+    drawable_ids = _drawable_ids(document)
     part_ids = {p.id for p in document.parts}
     for part in document.parts:
         for drawable_id in part.drawables:
-            if not _drawable_exists(document, drawable_id):
+            if drawable_id not in drawable_ids:
                 issues.append(Issue(
                     "warning", "part_orphan_drawable",
                     f"part drawable {drawable_id!r} not in document",
@@ -310,8 +316,8 @@ def _check_bone_weights(document: PuppetDocument, issues: list[Issue]) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _drawable_exists(document: PuppetDocument, drawable_id: str) -> bool:
-    return any(d.id == drawable_id for d in document.drawables)
+def _drawable_ids(document: PuppetDocument) -> set[str]:
+    return {d.id for d in document.drawables}
 
 
 def severity_counts(issues: list[Issue]) -> dict[str, int]:

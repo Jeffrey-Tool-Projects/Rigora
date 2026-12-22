@@ -53,6 +53,8 @@ release.
 
 ### Changed
 
+- Undo history stores only the parts of the rig an edit changed instead of a full
+  copy per step, so editing a large rig no longer waits for it.
 - Rig evaluation is faster with identical results: bone weights are converted
   once instead of every frame, each deformer's form is worked out once per
   frame, and warps that cover their whole drawable skip the masking step.
@@ -90,6 +92,19 @@ release.
 - Pressing **Play** while a motion was fading out stopped it again, a motion's
   sound kept playing after switching motions, and a sound shorter than its
   looping motion played only once.
+- Two motions or expressions with the same name lost one of them on saving, and a
+  name with a backslash or a number that is not finite made a file that would
+  not open again. Imported motions now get their own name.
+- Damaged `.puppet` files, recovery copies and Cubism JSON are reported instead
+  of raising an error; one damaged recovery copy no longer hides the others, and
+  one broken motion no longer stops a Cubism conversion.
+- `puppet-validate` accepts only values above zero where the format says so and
+  reports wrongly typed fields instead of crashing.
+- Updating artwork failed when a layer had been split or merged, kept drawing the
+  old mesh after a rebuild, and lost the clipping, order and group settings of
+  added layers.
+- PSD import clipped a layer to the wrong one when its base had no pixels, and
+  showed the layers of a hidden group whose name is blank.
 - A failed start left the microphone, the NDI runtime or a VTS API server
   object open.
 - Several unit-test stand-ins and native-only tests that had drifted from the
