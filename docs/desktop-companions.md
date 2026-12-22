@@ -1,58 +1,81 @@
 ---
 title: Desktop companions
-description: Several characters on the desktop, behavior rules, local LLM dialogue, screens and resource use.
+description: Put characters on your desktop, give them lines and behavior rules, and control what they use.
 permalink: /desktop-companions/
 ---
 
-The **Desktop Pet** tab puts a rigged character on the desktop. This page
-covers running several characters, scripting what they do, the optional
-local LLM, and how they behave across monitors and while idle.
+Open the **Desktop Pet** tab, press **Load bundled Imeru** or **Open Puppet…**, and
+turn on **Show pet on desktop**.
+
+![The Desktop Pet tab with the Characters page open](assets/pet.png)
+
+## Move and control a character
+
+Drag a character to move it. Right-click it to play a motion, apply an expression,
+change its size or hide it. Click it to make it react. You can also drop another
+`.puppet` file on it to change its rig. The system tray icon shows or hides it.
+
+| Page | Settings |
+| --- | --- |
+| **Window** | Size, opacity, edge snapping, click-through, locked position, staying behind other windows, hiding during full-screen apps, and showing at launch |
+| **Live drivers** | Breathing, idle motions, blinking, following the mouse, microphone and webcam |
+| **Pet script** | The lines and rules the character uses |
+| **Global hotkeys** | Four shortcuts that work in any program |
+| **Characters** | Several characters and layouts |
+
+With click-through on, the mouse no longer reaches the character. Turn it off again
+from the tray icon, the **Window** page or its hotkey.
+
+Global hotkeys need the `hotkeys` extra. Each is one key with or without modifiers:
+
+| Action | Default |
+| --- | --- |
+| Show / hide pet | Ctrl+Shift+P |
+| Lock / unlock position | Ctrl+Shift+L |
+| Toggle click-through | Ctrl+Shift+T |
+| Speak now | Ctrl+Shift+Space |
 
 ## Several characters
 
-Open the **Characters** tab.
+The **Characters** page runs up to eight characters. Each has its own window, rig,
+script and timers, so stopping one does not affect the others.
 
 | Button | What it does |
 | --- | --- |
-| **Add…** | Creates a character. When a character is selected, its look and behaviour settings are copied (not its position). |
-| **Remove** | Deletes only that character's settings. Other characters keep running. The main character cannot be removed, only stopped. |
-| **Start / stop** | Starts or stops the selected character. Each runs in its own window with its own rig copy, script and timers, so stopping one does not affect the others. |
-| **Copy settings from…** | Copies size, opacity, drivers, script, dialogue and sound settings from another character. A running character takes them on at once, except that this never turns on a microphone or camera. |
-| **Change rig…** / **Change script…** | Swaps that character's outfit or script while it runs. A rig that cannot be loaded, or a script with a broken rule, is refused and the old one stays. |
-| **Save layout…** / **Restore layout…** | Remembers which characters run and where they stand; restoring starts and stops characters to match. Characters added after the layout was saved stay stopped. |
-| **Stop behaviors** | Halts the selected character's behavior rules at once, including actions that are still waiting. |
+| **Add…** | Creates a character. If one is selected, its look and behavior settings are copied, but not its position. |
+| **Remove** | Deletes that character's settings. The main character can only be stopped. |
+| **Start / stop** | Starts or stops the selected character. |
+| **Copy settings from…** | Copies size, opacity, drivers, script, dialogue and sound settings. A running character takes them on at once, but this never turns on a microphone or camera. |
+| **Change rig…**, **Change script…** | Swaps the rig or script while the character runs. If the new file cannot be used, the old one stays. |
+| **Save layout…**, **Restore layout…** | Remembers which characters run and where they stand. Characters added after a layout was saved stay stopped when you restore it. |
+| **Stop behaviors** | Stops the selected character's rules at once, including waiting actions. |
 
-Below the buttons, the tab shows what the selected character uses: drawables,
-texture memory, GL textures and buffers, running timers and its current frame
-interval. Characters that show the same `.puppet` file share its decoded
-textures; changing one character's outfit does not change the others.
+Below the buttons you can see what the selected character uses: drawables, textures,
+running timers and its frame interval. Characters with the same `.puppet` file share
+its textures.
 
-## Screens, scaling and sleep
+## Lines and scripts
 
-Each character's position is stored both in pixels and relative to the work
-area of its monitor (the screen minus the taskbar). When a monitor is
-unplugged, a resolution or scaling setting changes, the taskbar moves, or the
-computer wakes from sleep, Rigora checks every character:
+A script is a `.petscript.json` file. **Edit script…** opens it as a form:
 
-- a character still at least half on a work area is pulled fully inside it;
-- a character whose monitor is gone moves to the same relative spot on the
-  monitor it was saved on, or on the primary monitor;
-- a character with no saved position goes to the bottom-right corner.
+| Tab | When the lines are used |
+| --- | --- |
+| **Greetings** | A click that hits no area with lines of its own |
+| **Time of day** | The same, but chosen by morning, afternoon, evening or night |
+| **Hit responses** | A click on a certain hit area, such as `Head` |
+| **Motion lines** | A click plays that motion and the area has no lines of its own |
+| **Scheduled** | Every so many seconds |
+| **Behaviors** | Rules, described next |
 
-*Hide on full-screen apps* still hides a character while a full-screen
-program covers its monitor.
+Lines take turns, so the same one is not repeated straight away. Two ready scripts
+are in
+[`examples/desktop_pet/`](https://github.com/Jeffrey-Tool-Projects/Rigora/tree/main/examples/desktop_pet).
 
 ## Behavior rules
+{: #behavior-rules }
 
-A pet script (`.petscript.json`) can have a `behaviors` section: rules that
-react to events. Edit it in **Edit script… ▸ Behaviors**. **Check** lists every
-problem with its place, such as `rules[2].do[0]: unknown action 'shout'` or the
-line and column of a JSON mistake, and also warns about rules that cannot fire
-as set up (a hit area the rig lacks, a hotkey action without a key or with a
-clashing key, `beat` while music rhythm is off). **Preview events** runs a
-list of simulated events — one `<seconds> <event>` per line, `tick` to advance
-timed rules — and shows which rule ran, which were skipped and why, and the
-state afterwards. A preview presses no keys, plays nothing and says nothing.
+Rules let a character react to events. They are the `behaviors` section of the
+script:
 
 ```json
 {"behaviors": {
@@ -64,68 +87,114 @@ state afterwards. A preview presses no keys, plays nothing and says nothing.
   ]}}
 ```
 
-A complete example is [`examples/desktop_pet/greeter.petscript.json`](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/examples/desktop_pet/greeter.petscript.json).
+A pat on the head makes this character happy for 20 seconds, and it ignores further
+pats until it has calmed down.
 
-| Events | When |
+**Events** go in `on`:
+
+| Event | Happens when |
 | --- | --- |
-| `start` | The script is loaded, or, for a hidden character, when it is next shown |
-| `click:<hit area>`, `click:*` | A hit area is clicked (`*` matches any click) |
+| `start` | The script is loaded. For a hidden character, when it is next shown. |
+| `click:<hit area>`, `click:*` | A hit area is clicked. `*` matches any click. |
 | `drop:puppet`, `drop:file` | A rig or another file is dropped on the character |
-| `hotkey:<action>` | A global hotkey action fires |
-| `beat` | Music rhythm hears a beat (does not count as activity for `idle`) |
-| `every:<seconds>` | Repeatedly |
+| `hotkey:<action>` | A global hotkey is pressed |
+| `beat` | Music rhythm hears a beat |
+| `every:<seconds>` | Again and again |
 | `at:HH:MM` | Once a day at that time |
-| `idle:<seconds>` | After that long without clicks, drops or hotkeys, and again each time as much passes; every idle rule counts for itself |
-| `state:<name>` | The state machine enters `<name>` |
-| any other name | Another rule `emit`s it |
+| `idle:<seconds>` | That long passes without a click, drop or hotkey, and again each time as much passes |
+| `state:<name>` | The character enters that state |
+| any other name | Another rule sends it with `emit` |
 
-Conditions under `when` must all hold: `state`, `hours` `[start, end]`,
-`weekdays` (0 is Monday) and `chance` (0–1). Actions in `do` run in order:
-`say`, `motion`, `motion_group`, `expression`, `state`, `emit` and `wait`
-(seconds, at most 600; later actions wait with it).
+**Conditions** go in `when` and must all be true:
 
-Rules cannot run away:
+| Condition | Meaning |
+| --- | --- |
+| `state` | The current state |
+| `hours` | `[start, end]` in hours |
+| `weekdays` | A list of days; 0 is Monday |
+| `chance` | A probability from 0 to 1 |
 
-- for one event only the highest-`priority` rule whose conditions hold runs;
-- each rule has a `cooldown` and may run at most `max_per_minute` times
-  (30 unless set);
-- events that rules `emit` nest at most four deep, and one event performs at
-  most 32 actions, so a rule that triggers itself stops;
-- a script whose rules have any problem is not loaded.
+**Actions** go in `do` and run in order: `say`, `motion`, `motion_group`,
+`expression`, `state`, `emit` and `wait`. A `wait` lasts at most 600 seconds and
+delays the actions after it.
 
-## Local LLM dialogue
+Limits keep rules from running away:
 
-With *LLM dialogue* on, a click can also ask a local model (Ollama on
-`http://localhost:11434` by default; remote servers must use HTTPS) for a fresh
-line. The Characters tab shows the connection state for the selected
-character and has **Check connection**, **Cancel reply** and **Clear
-history**.
+- One event runs one rule: the one with the highest `priority` whose conditions hold.
+- `cooldown` sets the seconds before a rule can run again, and `max_per_minute`
+  (30 unless you set it) how often it may run.
+- Events sent with `emit` can trigger each other at most four levels deep, and one
+  event performs at most 32 actions.
 
-- Only the newest request's reply is shown; **Cancel reply** drops it.
-- After three failed requests the server counts as offline for 30 seconds:
-  requests fail at once without contacting it, so a stopped server never
-  causes a retry loop.
-- *Keep conversation history between sessions* is off by default. When it is
-  on, recent lines are saved with the character's settings and given to the
-  model so it repeats itself less; turning it off or **Clear history**
-  deletes them.
-- A reply can ask for at most two of the character's **own** motions, motion
-  groups or expressions with tags such as `[motion:Wave]`. Any other tag is
-  removed, the text is shortened to 200 characters, and nothing in a reply is
-  run as a command.
+### Check and preview
 
-## Resource use
+In the script editor's **Behaviors** tab, **Check** lists every problem and where it
+is, such as `rules[2].do[0]: unknown action 'shout'`. It also warns about rules that
+cannot fire, such as a hit area the rig does not have. A script with a broken rule is
+not loaded.
 
-A character repaints at 30 fps while you interact with it, it speaks or a
-rule runs, and at 15 fps after ten quiet seconds (idle breathing and idle
-motions keep moving). A hidden character does not repaint, and its motion and
-its idle, blink, gaze and music timers pause until it is shown again, unless
-its virtual camera is streaming. Stopping a character,
-or closing Rigora, shuts down its timers, audio, hotkey hook, network
-clients and worker threads.
+**Preview events** tries the rules on a list of events, one `<seconds> <event>` per
+line, with `tick` to let time pass. It shows which rule ran, which were skipped and
+why, and the state afterwards. A preview says and plays nothing on the desktop.
 
-## What is checked automatically
+## Extras without a switch
+{: #extras-without-a-switch }
 
-Automated checks run real characters in hidden windows. They do not move
-characters on physical monitors, test click-through or the system tray, or
-press global keys. Those need a hands-on check on the target desktop.
+Local LLM dialogue, music rhythm, click sounds and the idle minigame have no switch
+in the standalone application yet. Applications that embed Rigora can turn them on.
+To use them in Rigora itself, close it and edit `settings.json` in the
+[data directory](reference.md#settings):
+
+```json
+{
+  "desktop_pet": {
+    "llm_enabled": true,
+    "llm_model": "llama3.2:1b",
+    "click_sfx_enabled": true,
+    "click_sfx_paths": {"click": "C:/Sounds/pop.wav"},
+    "drivers": {"music_rhythm": true, "idle_minigame": true}
+  }
+}
+```
+
+Add these keys to the `desktop_pet` section that is already there and keep the rest.
+The section belongs to the main character; others can take the settings over with
+**Copy settings from…**. Music rhythm listens to what the computer plays; it needs the
+`lipsync` extra and a WASAPI loopback device on Windows.
+
+### Local LLM dialogue
+
+With `llm_enabled` on, a click can also ask a language model for a fresh line. Rigora
+talks to [Ollama](https://ollama.com) at `http://localhost:11434`, or to the server in
+`llm_base_url`; a remote server must use HTTPS. Install the server and the model
+yourself. The **Characters** page shows the connection and has **Check connection**,
+**Cancel reply** and **Clear history**.
+
+- A reply can only speak and play up to two of the character's own motions or
+  expressions. It is cut to 200 characters, and nothing in it runs as a command.
+- After three failed requests, Rigora waits 30 seconds before contacting the server
+  again.
+- **Keep conversation history between sessions** is off by default. When on, recent
+  lines are saved with the character's settings and sent to the model so it repeats
+  itself less. Turning it off, or **Clear history**, deletes them.
+
+## Screens and sleep
+
+Rigora remembers a character's place on its monitor. When a monitor is unplugged,
+the resolution, scaling or taskbar changes, or the computer wakes from sleep, it
+checks each character:
+
+- If at least half of it is still on a screen, it is pulled fully inside.
+- If its monitor is gone, it moves to the same relative place on the monitor it was
+  saved on, or on the primary one.
+- If it has no saved place, it goes to the bottom-right corner.
+
+## What a character costs
+
+A character draws 30 frames a second while you interact with it, it speaks or a rule
+runs, and 15 after ten quiet seconds. A hidden character draws nothing and its timers
+pause, unless its virtual camera is streaming. Stopping a character or closing Rigora
+ends its timers, sounds, hotkeys, network connections and background threads.
+
+Placement on several real monitors, click-through, the tray and global keys have not
+been verified on every setup; see [platform support](platform-matrix.md).

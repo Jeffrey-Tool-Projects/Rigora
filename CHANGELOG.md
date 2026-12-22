@@ -49,7 +49,9 @@ release.
   readable by older versions (they ignore both).
 - **Documentation and examples:** a walkthrough from artwork to a finished
   character, a desktop companions guide, VTS API support notes, a release
-  guide, and five checked examples with sources and expected results.
+  guide, and five checked examples with sources and expected results. The
+  README files and the handbook are rewritten with screenshots and a note on
+  what the 0.1.1 download does not have.
 
 ### Changed
 

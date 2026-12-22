@@ -1,35 +1,48 @@
-# Platform capability matrix
+---
+title: Platform support
+description: What has been checked on Windows, Linux and macOS, and what has not.
+permalink: /platform-matrix/
+---
 
-Updated 2026-11-12. Support is claimed only where a check below ran. "CI
-offscreen" means the test suite passed with `QT_QPA_PLATFORM=offscreen`, which
-skips every native OpenGL widget test — it is not rendering evidence.
+Rigora is developed on Windows. This page claims support only where a check actually
+ran. The checks are from 2026-11-12 unless a row says otherwise.
 
-| Capability | Windows 11 | Linux | macOS |
+- **Verified**: the feature ran and was checked on that system.
+- **Tests only**: automated tests pass without a real window or graphics card, which
+  does not prove that anything is drawn.
+- **Stand-in**: the feature ran with a simulated device instead of a real one.
+- **Not checked**: it may work, but nobody has verified it.
+
+| Feature | Windows 11 | Linux | macOS |
 | --- | --- | --- | --- |
-| Core: model, archive, runtime, CLI, MCP (no Qt) | Verified: local suite, clean wheel in a read-only directory, remote CI (3.11, 3.13) | CI offscreen (Ubuntu, 3.12) at `88b3ebf` | Not verified |
-| GUI editor widgets | Verified: offscreen suite and hidden native editor | CI offscreen only | Not verified |
-| Native OpenGL rendering | Verified on NVIDIA RTX 5060 Laptop, OpenGL 4.6 (hidden window): editor flows, extreme poses, masks, context rebuild | Not verified | Not verified |
-| GPU performance numbers | Measured on the machine above only ([verification record](r2-r8-verification.md)) | Not measured | Not measured |
-| Desktop pet: control page, scripts, behavior rules, several characters | Verified: offscreen tests, hidden control page, two hidden native character windows (start/stop, outfit and script changes, full close) | CI offscreen only | Not verified |
-| Desktop pet: visible transparent window, click-through, tray, multi-monitor placement | Recovery decisions tested with geometry stand-ins; not verified on a visible desktop or real monitors | Not verified | Not verified |
-| Webcam tracking | Calibration, arbitration and device recovery run in the hidden editor with scripted capture; no camera opened | Not verified | Not verified |
-| Microphone lip-sync | Lip-sync and reconnect run in the hidden editor with scripted audio blocks; no microphone opened | Not verified | Not verified |
-| Global hotkeys | Conflict detection tested; no system hook installed | Not verified | Not verified |
-| Virtual camera output | Hidden GL frames through the bounded send queue to a stand-in driver; no real receiver | Not verified | Not verified |
-| NDI output | Frame pipeline tested; no receiver | Not verified | Not verified |
-| VTS-compatible API | Loopback WebSocket clients in the hidden editor: tokens, injection, rate limits, origin refusal | CI offscreen only | Not verified |
-| Portable EXE (Nuitka) | Built and smoke-checked by the release workflow | Not provided | Not provided |
+| Files, runtime, commands and MCP | Verified | Tests only (Ubuntu, Python 3.12) | Not checked |
+| Editor windows and docks | Verified | Tests only | Not checked |
+| Drawing characters with OpenGL | Verified (NVIDIA RTX 5060 Laptop, OpenGL 4.6) | Not checked | Not checked |
+| Desktop characters: settings, scripts, rules, several at once | Verified | Tests only | Not checked |
+| Desktop characters: click-through, tray, several monitors | Stand-in | Not checked | Not checked |
+| Webcam tracking | Verified on one camera (2026-11-13): starting, tracking, stopping. Calibration and reconnecting: stand-in | Not checked | Not checked |
+| Microphone lip-sync | Stand-in | Not checked | Not checked |
+| Global hotkeys | Conflict checks only | Not checked | Not checked |
+| Virtual camera, NDI | Stand-in; no real receiver | Not checked | Not checked |
+| VTS API | Verified with local clients | Tests only | Not checked |
+| Portable download | Built and started by the release workflow | Not offered | Not offered |
 
-## What each status needs to change
+The tests run on every pull request with Python 3.11 and 3.13 on Windows and 3.12 on
+Ubuntu.
 
-- **Linux native GL**: run `scripts/verify_gui.py`-equivalent checks on a
-  desktop session with a real GL driver; the current verifier uses Windows
-  window APIs to prove the window stayed hidden.
-- **macOS**: no CI job or machine yet. Add a CI job for core and offscreen GUI
-  first, then a machine check for GL. Rigora draws with the fixed-function
-  pipeline, which macOS offers only through its deprecated legacy OpenGL 2.1
-  context, so whether the canvas renders there is unknown until tested.
-- **Devices and outputs**: need real cameras, microphones and receivers
-  (OBS Virtual Camera, an NDI receiver) attended by a person, because the
-  verification rules forbid opening devices or visible windows in background
-  runs. See the R4 / R5 records for what was checked without them.
+## What is missing
+
+- **Linux drawing:** the native check uses Windows functions to prove its window
+  stayed hidden. An equivalent is needed for a Linux desktop with a real driver.
+- **macOS:** there is no test job or machine yet. Rigora draws with OpenGL functions
+  that macOS offers only in its deprecated OpenGL 2.1 mode, so even whether the canvas
+  appears is unknown.
+- **Devices and receivers:** a person has to try real cameras, microphones, monitors,
+  OBS and an NDI receiver.
+
+If you run Rigora on a system marked *Not checked*,
+[tell us how it went](https://github.com/Jeffrey-Tool-Projects/Rigora/issues).
+
+The full evidence is in the verification records (in Chinese):
+[R0–R1](r0-r1-verification.md), [R2 and R7](r2-r7-verification.md),
+[R2–R8](r2-r8-verification.md).

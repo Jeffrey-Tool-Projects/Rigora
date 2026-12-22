@@ -1,34 +1,33 @@
 ---
 title: Getting started
-description: Install Rigora and play your first animation with the bundled Imeru character.
+description: Install Rigora and play your first motion with the bundled character, Imeru.
 permalink: /getting-started/
 ---
 
-[繁體中文入門]({{ '/getting-started-zh-tw/' | relative_url }})
+[繁體中文]({{ '/getting-started-zh-tw/' | relative_url }})
 
-## Use the Windows application
+## Choose how to install
 
-On 64-bit Windows 10 or 11, you can use the portable application without
-installing Python. Download and extract `Rigora-windows-x64.zip`, then open
-`Rigora/Rigora.exe`. Keep the full extracted folder together.
+| | Windows download | From source |
+| --- | --- | --- |
+| Needs | 64-bit Windows 10 (1809 or later) or 11 | Git and Python 3.11 or newer |
+| Version | 0.1.1 | The current `main` branch, with every feature in this handbook |
+| Best for | A quick look | Regular use, live tracking, macOS and Linux |
 
-Follow the [Windows download guide]({{ '/windows/' | relative_url }}) for the
-official release link, checksum verification, and optional-feature limitations.
-For source development or other platforms, continue below.
+For the download, follow the [Windows guide](windows.md), then continue at
+[Play a motion](#play-a-motion).
 
-## Create an environment
+## Install from source
+{: #install-from-source }
 
-Install Python 3.11 or newer and Git. The editor needs a desktop environment
-with working OpenGL support.
-
-Clone the repository:
+The editor needs a desktop with working OpenGL. Get the code:
 
 ```text
 git clone https://github.com/Jeffrey-Tool-Projects/Rigora.git
 cd Rigora
 ```
 
-On Windows, run:
+On Windows, in PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -36,7 +35,7 @@ python -m venv .venv
 .venv\Scripts\python.exe -m rigora
 ```
 
-On macOS or Linux, run:
+On macOS or Linux:
 
 ```sh
 python3 -m venv .venv
@@ -44,63 +43,70 @@ python3 -m venv .venv
 .venv/bin/python -m rigora
 ```
 
-Using the environment's Python directly avoids activation and interpreter
-mismatches. If your IDE asks for an interpreter, choose
-`.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on macOS and Linux.
+Calling the environment's Python by its path means you never have to activate it
+and always launch the copy you installed into. To update later, run `git pull` and
+the install command again.
 
 ## Play a motion
 
-1. Open **File > Examples > Imeru** in the character editor.
-2. Select a motion in the **Motions** dock at the bottom of the workspace.
-3. Change a value in the **Parameters** dock to see its effect on the rig.
-4. Select **Reset to rest** to return the character to its neutral pose.
-5. Use **Save As** to save a working copy before editing the bundled example.
+1. Choose **File > Examples > Imeru**.
+2. Click `wave` in the **Motions** dock. It plays at once.
+3. Drag a slider in the **Parameters** dock to pose her yourself.
+4. Press **Reset to rest** to return to the neutral pose.
+5. Before you change anything you want to keep, choose **File > Save As…** and
+   work on your own copy.
 
-To open a saved document at startup, pass its path:
+To use another language, choose it under **Rigora > Language** and restart.
+
+To open a character directly, add its path:
 
 ```powershell
 .venv\Scripts\python.exe -m rigora path/to/model.puppet
 ```
 
-After environment activation, `rigora-editor` and `rigora editor` also open the
-editor. Continue with the [user guide]({{ '/user-guide/' | relative_url }}) to
-import artwork, record animation, or use live inputs.
+Next, read the [user guide](user-guide.md) to import your own art, record a motion
+or go live.
 
-## Add an optional input
+## Add live features
+{: #add-an-optional-input }
 
-Install extras into the same environment that launches Rigora. For webcam and
-microphone input on Windows:
+Webcam tracking, lip-sync, virtual camera and NDI need extra packages. Turn the
+feature on in the editor, and Rigora offers to install what is missing;
+**File > Install dependencies…** installs the packages for all four.
+
+To install them yourself, or to add global hotkeys for desktop characters, name the
+extras when you install:
 
 ```powershell
 .venv\Scripts\python.exe -m pip install ".[gui,webcam,lipsync]"
 ```
 
-See the [dependency table]({{ '/reference/' | relative_url }}#optional-features)
-for the other extras. Webcam tracking downloads a face-landmark model on first
-use. Camera and microphone permissions remain controlled by your operating
-system.
+The [reference](reference.md#optional-features) lists every extra. Webcam tracking
+also downloads a face model of about 4 MB the first time you use it.
 
-## Use only the headless tools
+## Use only the command line
 
-Install the checkout without extras:
+Install without extras to inspect, validate, import and repair characters without
+opening a window:
 
 ```powershell
 .venv\Scripts\python.exe -m pip install .
 .venv\Scripts\rigora.exe puppet-validate examples/puppet/imeru.puppet --json
 ```
 
-On macOS and Linux, use `.venv/bin/python` and `.venv/bin/rigora`. Headless
-commands do not initialize Qt or OpenGL.
+On macOS and Linux the command is `.venv/bin/rigora`. These commands never start Qt
+or OpenGL, although the base install currently includes PySide6. The
+[reference](reference.md) lists them all.
 
-## Resolve startup problems
+## If something goes wrong
 
-| Symptom | Check |
+| Problem | What to do |
 | --- | --- |
-| `No module named rigora` | Run the install command from the repository root with the same Python used to launch the editor. |
-| Missing `PySide6` or `OpenGL` | Install `.[gui]` into that environment. |
-| `rigora` is not found | Activate the virtual environment, or use its executable path directly. |
-| Qt cannot create a window or GL context | Check the desktop session and graphics driver. Linux may also need system Qt, EGL, OpenGL, and audio libraries. |
-| Webcam or microphone feature is unavailable | Install its extra and check OS device permissions. |
+| `No module named rigora` | Run the install command from the repository folder, with the same Python you launch with. |
+| `PySide6` or `OpenGL` is missing | Install `".[gui]"` into that environment. |
+| `rigora` is not recognized | Use its full path, such as `.venv\Scripts\rigora.exe`, or activate the environment. |
+| No window, or an OpenGL error | Update the graphics driver and make sure you are in a desktop session. On Linux, Qt may also need the system's EGL, OpenGL, PulseAudio and VA-API libraries. |
+| The camera or microphone does nothing | Allow access in the system's privacy settings, then see [Troubleshooting](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.md#troubleshooting). |
 
-`QT_QPA_PLATFORM=offscreen` is useful for widget tests. It does not provide the
-native OpenGL rendering required for normal editor use.
+Still stuck? [Open an issue](https://github.com/Jeffrey-Tool-Projects/Rigora/issues)
+with your operating system, Python version and the full error text.

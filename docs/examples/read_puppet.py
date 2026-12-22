@@ -1,7 +1,7 @@
 """Read a .puppet file with nothing but the Python standard library.
 
 A reference for other programs that want to open the format (specification:
-``Imervue/puppet/FORMAT.md``; JSON Schemas: ``docs/schemas/``). It checks the
+``rigora/puppet/FORMAT.md``; JSON Schemas: ``docs/schemas/``). It checks the
 media type and the format version, then returns the manifest, every texture's
 bytes and the motion, expression and physics JSON the manifest points at.
 

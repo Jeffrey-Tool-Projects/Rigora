@@ -24,8 +24,8 @@ from shiboken6 import isValid
 from rigora.i18n.language_wrapper import language_wrapper
 from rigora.dependencies.status import status_registry
 from rigora.dependencies.worker_retirement import retire_workers
-# Plugins in Rigora_Plugins import ``_find_python`` from this module
-# (architecture.md §6), and tests reach the probe through it, so the finder's
+# Plugins import ``_find_python`` from this module, and
+# tests reach the probe through it, so the finder's
 # names stay importable here.
 from rigora.dependencies.python_finder import (  # noqa: F401 - re-exported for plugins and tests
     _PYTHON_EXE_NAME,

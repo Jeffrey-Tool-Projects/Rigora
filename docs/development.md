@@ -1,25 +1,21 @@
 ---
 title: Development
-description: Install a development checkout, run checks, and find the modules behind the editor and runtime.
+description: Set up a checkout, run the checks, measure performance and build Rigora.
 permalink: /development/
 ---
 
-## Install the checkout
+## Set up
 
-Follow [Getting started]({{ '/getting-started/' | relative_url }}) to clone
-the repository and create a virtual environment. Install the development extra
-in editable mode:
+[Install from source](getting-started.md#install-from-source), then install the
+development extra in editable mode, so your changes take effect without reinstalling:
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-On macOS and Linux, use `.venv/bin/python`. Editable installation lets the
-environment load changes from this checkout.
+On macOS and Linux, use `.venv/bin/python` in every command on this page.
 
-## Run checks
-
-From the repository root:
+## Check a change
 
 ```powershell
 .venv\Scripts\python.exe -m ruff check .
@@ -27,119 +23,106 @@ From the repository root:
 .venv\Scripts\python.exe -m pytest tests/ -q
 ```
 
-To run widget tests without visible windows, set `QT_QPA_PLATFORM=offscreen`.
-Native OpenGL tests are skipped in that mode, so a passing run does not verify
-rendering.
+Pull requests run the same commands on Windows and Ubuntu, build the packages and the
+Windows application, and run Imervue's tests against your change.
 
-On Windows, the native verifier uses a hidden window and writes its report and
-framebuffer images to `.audit/`:
+Set `QT_QPA_PLATFORM=offscreen` to test without opening windows. Tests that draw with
+OpenGL are skipped in that mode, so a green run says nothing about rendering. On
+Windows, check rendering with the native verifier:
 
 ```powershell
 .venv\Scripts\python.exe scripts/verify_gui.py --source --output .audit/native-gui
 ```
 
-The run chains the editor-session, asset, rig, animation, live-input
-(`verify_live_workflow.py`) and desktop-companion (`verify_pet_workflow.py`)
-checks. Capture devices are replaced at the driver boundary, so no camera,
-microphone or visible window is used. Visible desktop overlays, tray behavior,
-real cameras, microphones and stream receivers still need their own checks.
+It works through editing, importing, rigging, animation, live input and desktop
+characters in a hidden window, and saves a report and pictures. It uses simulated
+cameras and microphones. Real devices, visible desktop characters, the tray and stream
+receivers still need a person to try them.
 
-`py -3 examples/run_examples.py` builds and checks every example; add
-`--render` for the GPU export. Release steps, including clean-environment
-installs, upgrade/downgrade checks and checksums, are in
-[releasing](releasing.md).
+After changing an example or a command, also run
+`.venv\Scripts\python.exe examples/run_examples.py`, with `--render` to include the
+GPU export.
 
 ## Measure performance
-
-`scripts/benchmark.py` measures cold start, open, save, motion sampling, CPU
-frame time, memory and a soak run on generated scenes (many drawables, a deep
-deformer chain, clip masks, physics chains, four pets) plus the bundled example.
-`--gl` adds hidden-window GPU render, read-back and PNG export throughput on
-Windows. The report records the machine, versions, source revision and every
-scene's actual size; compare runs only from the same machine.
 
 ```powershell
 .venv\Scripts\python.exe scripts/benchmark.py --gl --soak 300 --output .audit/benchmark
 ```
 
-## Build a distribution
+The benchmark times startup, opening, saving, motion sampling and frame evaluation on
+generated scenes and the bundled character, then runs for a while to find leaks. `--gl`
+adds rendering and export through a hidden window on Windows. Compare only reports
+from the same machine and settings, and use the median of several runs:
+`scripts/benchmark_summary.py` combines them and checks the budgets in
+`scripts/perf_budgets.json`.
+
+## Build
+
+**Python packages**
 
 ```powershell
 .venv\Scripts\python.exe -m build
-.venv\Scripts\python.exe scripts/verify_wheel.py dist/rigora-0.1.1-py3-none-any.whl
+.venv\Scripts\python.exe scripts/verify_wheel.py dist --readonly
 ```
 
-Use the wheel filename produced by your build if the version changes. Package
-verification checks installation outside the source checkout. A local build
-does not publish a package or a GitHub release.
+The second command installs the wheel into a clean environment outside the checkout
+and checks it there.
 
-## Build a Windows release
+**Windows application**
 
-The [Windows release workflow](https://github.com/Jeffrey-Tool-Projects/Rigora/actions/workflows/windows-release.yml)
-compiles the portable application with Nuitka and MSVC. A manual `workflow_dispatch` run uploads a
-test artifact without publishing a release.
-
-To build locally, use 64-bit Python 3.12 and Visual Studio Build Tools with the
-C++ compiler installed:
+You need 64-bit Python 3.12 and the Visual Studio Build Tools with the C++ compiler.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install ".[gui]" -r packaging/requirements-windows.txt
 .venv\Scripts\python.exe scripts/build_windows.py --native
 ```
 
-The build script uses four compiler jobs and writes the ZIP, checksum,
-smoke-test reports, and Nuitka compilation report to `dist/windows/`.
-The optional `--native` check renders a character through a hidden OpenGL window.
-CI runs the offscreen startup, resource, video-export, and shutdown checks.
+The ZIP, checksum and reports are written to `dist/windows/`. `--native` also draws a
+character in a hidden window. The
+[Windows workflow](https://github.com/Jeffrey-Tool-Projects/Rigora/actions/workflows/windows-release.yml)
+builds the same thing for pull requests and by hand, without publishing it.
 
-To publish a version, use a `v`-prefixed tag that matches the version in
-`pyproject.toml`, such as `v0.1.1` for package version `0.1.1`. The workflow
-checks that match before publishing. Its release job uses the artifact built
-and verified in the same workflow run.
+Neither build publishes anything. [Releasing](releasing.md) explains how a version
+becomes public.
 
-Release assets are `Rigora-windows-x64.zip` and `SHA256SUMS.txt`. The ZIP keeps
-`Rigora.exe`, DLLs, and companion folders together in a `Rigora` directory. The
-[Windows guide]({{ '/windows/' | relative_url }}) covers the end-user steps and
-the features excluded from the portable build.
+## Find your way around
 
-## Find the owning module
-
-| Location | Responsibility |
+| Path | Responsibility |
 | --- | --- |
-| `rigora/app.py` | Application startup, settings, and shutdown |
-| `rigora/editor_window.py` | Editor window and desktop-pet tab |
-| `rigora/puppet/` | Document model, runtime, editor workspace, import, and output |
-| `rigora/desktop_pet/` | Desktop companions and their controls |
-| `rigora/commands.py`, `rigora/command_ops.py` | Headless operations shared by CLI and MCP |
-| `rigora/host_api.py` | Versioned host interface |
-| `rigora/resources/` | Installed examples and schemas |
-| `examples/` | Source artwork, model builders, and examples |
-| `tests/` | Runtime, UI, archive, and integration checks |
+| `rigora/app.py`, `rigora/editor_window.py` | Startup, the main window, shutdown |
+| `rigora/puppet/` | The file format, runtime, editor, import, live input and output |
+| `rigora/desktop_pet/` | Desktop characters |
+| `rigora/command_ops.py`, `rigora/command_registry.py` | Operations shared by the command line and MCP |
+| `rigora/host_api.py` | The interface for applications that embed Rigora |
+| `rigora/system/`, `rigora/gui/`, `rigora/i18n/` | Settings and paths, shared widgets, translations |
+| `rigora/dependencies/` | Installing optional packages |
+| `rigora/resources/` | Examples and schemas that ship with the package |
+| `examples/` | Source artwork, model builders and examples |
+| `tests/`, `scripts/` | Tests; verification, benchmark and build scripts |
 
-The [architecture document](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/architecture.md)
-describes module boundaries. Rigora was extracted from Imervue. The
-[provenance record](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/migration/PROVENANCE.md)
-records that migration, while consuming applications own their integration tests.
+[`architecture.md`](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/architecture.md)
+explains the boundaries between them.
 
-## Edit this documentation
+## Edit the documentation
 
-The GitHub Pages site is built from `docs/` on `main` with Jekyll. Pages use
-Markdown and front matter, a shared layout in `docs/_layouts/`, and local CSS
-in `docs/assets/`. There is no client-side JavaScript or remote font dependency.
+This site is built by GitHub Pages from `docs/` on `main`.
 
-Keep links within the site relative to its `/Rigora` base path by using Jekyll's
-`relative_url` filter. Keep the existing `docs/schemas/` and `docs/examples/`
-downloads available when reorganizing pages. Check the Pages build and deployed
-links after publishing changes.
+- Every page needs front matter with `title`, `description` and `permalink`. The layout
+  prints the title, so do not repeat it as a heading.
+- Add new pages to `docs/_data/navigation.yml`.
+- Link to other pages by file name, such as `reference.md#settings`; the site turns
+  these into page addresses. Use full GitHub URLs for files outside `docs/`.
+- Keep `docs/schemas/` and `docs/examples/` where they are. Other programs use their
+  addresses.
+- The three puppet guides in the repository root cover the same steps in English,
+  Traditional Chinese and Simplified Chinese. Change them together.
 
-## Contribute a change
+## Contribute
 
-Open an [issue](https://github.com/Jeffrey-Tool-Projects/Rigora/issues) with the
-behavior you expected, what happened, and steps to reproduce it. Include your
-operating system, Python version, and relevant output. For rendering issues,
-include a small model that you have permission to share.
+Report a problem in [GitHub Issues](https://github.com/Jeffrey-Tool-Projects/Rigora/issues):
+what you did, what you expected, what happened, and your operating system and Python
+version. For drawing problems, attach a small character you are allowed to share.
 
-Keep changes focused and include verification appropriate to the affected
-behavior. Preserve attribution and review the
+Keep a pull request to one subject, add tests for changed behavior, and read the
 [third-party notices](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/THIRD_PARTY_LICENSES.md)
-before adding assets or dependencies.
+before adding a dependency or artwork.

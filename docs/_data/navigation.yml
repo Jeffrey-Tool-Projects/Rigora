@@ -1,0 +1,20 @@
+- title: Start here
+  pages:
+    - {title: Overview, url: /}
+    - {title: Getting started, url: /getting-started/}
+    - {title: Windows download, url: /windows/}
+    - {title: 繁體中文入門, url: /getting-started-zh-tw/}
+- title: Use Rigora
+  pages:
+    - {title: User guide, url: /user-guide/}
+    - {title: Desktop companions, url: /desktop-companions/}
+    - {title: VTS API, url: /vts-api-support/}
+- title: Look it up
+  pages:
+    - {title: Commands and files, url: /reference/}
+    - {title: Platform support, url: /platform-matrix/}
+- title: Build on it
+  pages:
+    - {title: Development, url: /development/}
+    - {title: Integration contract, url: /public-api/}
+    - {title: Releasing, url: /releasing/}
