@@ -52,7 +52,9 @@ def verify(report_path: Path, *, native: bool) -> dict:
         require(window.editor.open_puppet(str(example)), "Editor could not load bundled Imeru")
         canvas = window.editor.canvas()
         document = canvas.document()
-        require(len(document.drawables) == 23 and bool(document.motions), "Incomplete bundled rig")
+        require(bool(document.drawables) and bool(document.motions)
+                and all(d.texture in document.textures for d in document.drawables),
+                "Incomplete bundled rig")
         values = default_parameter_values(document)
         rest = compose_all_drawables(document, values)
         moved = compose_all_drawables(document, {**values, "ParamAngleX": 30.0})

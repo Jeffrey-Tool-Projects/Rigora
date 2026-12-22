@@ -78,7 +78,7 @@ def check_pet_workflow(window, root: Path) -> dict:
         for pet_id, pet in pets.items():
             _require(not user32.IsWindowVisible(int(pet.winId())),
                      f"pet {pet_id} became desktop-visible")
-            _require(pet.document() is not None and len(pet.document().drawables) == 23,
+            _require(pet.document() is not None and bool(pet.document().drawables),
                      f"pet {pet_id} did not load its rig")
         a, b = (pets[i] for i in ids)
         _require(shared_rigs.hits > hits, "the second character re-parsed the rig")

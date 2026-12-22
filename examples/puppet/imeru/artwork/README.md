@@ -1,8 +1,17 @@
-# Imeru illustration plates
+# Imeru's artwork
 
-The four PNG files here are the source artwork of the bundled character. The
-model builder maps meshes straight onto their pixels; it never repaints, resamples
-or downloads them.
+[`parts/`](parts/) holds the artwork of the bundled character: one PNG per part, rendered
+from her 3D model at one and a half times the canvas size, and `parts.npz` with each part's
+place on the canvas, the model's depth and its facial shape keys. `cutout.py` writes the
+folder, so change the model in `../blender/` instead of these files.
+[How she is built](../../README.md#how-she-is-built) explains the steps.
+
+## The earlier illustration plates
+
+The four PNG files beside this page are the artwork of the previous version. The bundled
+model no longer uses them; `build_illustrated()` in `../build.py` still packs them. That
+builder maps meshes straight onto their pixels; it never repaints, resamples or downloads
+them.
 
 | File | Holds |
 | --- | --- |
@@ -21,19 +30,17 @@ Keep these points in mind when you replace a plate:
   lines up.
 - `arms.png` uses a larger layout. The builder registers its shoulder and wrist
   landmarks to the master coordinates.
-- After a change, rebuild and check the model as described in
-  [the character's README](../../README.md#how-she-is-built).
 
-## Where the artwork comes from
+### Where the plates come from
 
-The current plates date from 2026-11-11. Their prompts and settings are in the
+The plates date from 2026-11-11. Their prompts and settings are in the
 [generation record](generation-v2.md), and the look follows the
 [art direction notes](../concepts/rigora-art-direction-v2.md).
 
 The prompts below are kept as history. They produced the plates used before that
 update, from the design in the [original brief](../concepts/modern-design-brief.md).
 
-### Master cutout
+#### Master cutout
 
 Use the provided image as the exact edit target, not loose inspiration. Preserve
 this entire adult modern-anime female character, her exact design, face,
@@ -49,7 +56,7 @@ arms-out pose. This polished illustration will become the actual textured
 source of an animated Puppet, so the original coherent detailed anime artwork
 must be preserved.
 
-### Hidden underpainting
+#### Hidden underpainting
 
 Precise production image edit for animation hidden underpainting. Input is exact
 master character, maintain identical canvas 1024x1536, scale, placement, head
@@ -72,7 +79,7 @@ alter outfit design, do not shorten or thin the hair, do not change overall
 artwork quality, do not add seams or new shadows. Keep true transparent alpha
 outside retained artwork, no background glow or haze.
 
-### Alternate facial details and hands
+#### Alternate facial details and hands
 
 Precise image edit for alternate animation details. Preserve the exact provided
 modern anime character illustration at the same 1024x1536 canvas, same scale,
@@ -91,7 +98,7 @@ original refined face, fabric folds and shading. Transparent alpha background,
 no haze, glow, shadow, scenery, labels or sprite-sheet panels. Produce one full
 character in place.
 
-### Complete arms
+#### Complete arms
 
 Exact animation asset extraction/edit from this master character. Preserve the
 same 1024x1536 canvas and EXACT original arm and hand scale, coordinates, pose,

@@ -7,7 +7,7 @@ the editor, or **Load bundled Imeru** in the **Desktop Pet** tab.
 
 | File | Canvas | Drawables | Parameters | Deformers | Physics chains | Motions | Expressions |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`imeru.puppet`](imeru.puppet) | 1024 × 1664 | 23 | 31 | 6 | 3 | 8 | 7 |
+| [`imeru.puppet`](imeru.puppet) | 1024 × 1664 | 40 | 31 | 4 | 3 | 8 | 7 |
 
 More pictures from the same rig: [a waving pose](imeru/preview-wave.png) and
 [the `wave` motion](imeru/preview-wave.webp).
@@ -18,7 +18,8 @@ More pictures from the same rig: [a waving pose](imeru/preview-wave.png) and
   Breathing moves the upper body and leaves the boots planted.
 - **Face:** blinking, smiling eyes, gaze, brows, cheek tint and mouth shapes.
 - **Arms:** two joints each, with open palms for waving.
-- **Hair:** three physics chains.
+- **Hair and cloth:** three physics chains move the fringe, side locks, long hair,
+  earrings and the ribbon on her sleeve.
 - **Motions:** `idle_breath`, `idle_look`, `tap_head`, `shy`, `greet`, `wave`,
   `surprised` and `sleepy`.
 - **Expressions:** `smile`, `happy`, `surprised`, `sad`, `angry`, `blush` and
@@ -31,29 +32,34 @@ tracking and lip-sync work without setup. Her lines as a desktop character are i
 
 ## How she is built
 
-The model is assembled from four transparent illustrations in
-[`imeru/artwork/`](imeru/artwork/):
+Imeru is modelled in 3D in Blender, rendered as 36 separate pictures, and rigged in 2D.
+The 2D rig is what Rigora plays; Blender is needed only to change the artwork.
 
-| Plate | Supplies |
+```text
+CC0 base character ─► Blender model ─► one picture per part ─► 2D meshes and movement
+imeru/model/          imeru/blender/   imeru/artwork/parts/    imeru.puppet
+```
+
+1. **Base.** Her body, face and hands start from a character that pixiv released
+   under CC0. [`imeru/model/README.md`](imeru/model/README.md) names the source.
+2. **Model.** `blender/figure.py` adds what makes her Imeru: the hair in locks, the
+   jacket, shorts, belts, boots, ribbon and jewellery, all drawn with flat anime
+   shading and ink outlines.
+3. **Parts.** Every part is rendered alone and complete, so nothing is missing where
+   another part covers it: the skin continues behind the fringe, the shoulders behind
+   the jacket, the eyes behind the lids.
+4. **Movement.** The same step exports the model's depth and its facial shape keys.
+   A head turn moves each mesh point by what rotating it in 3D would, and blinking,
+   smiling and speaking follow the shape keys. Swaying, breathing and the arm joints
+   are written by hand.
+
+| Script in `imeru/` | Does |
 | --- | --- |
-| `master.png` | The face as drawn |
-| `underlay.png` | The body, head and full hair, with blank skin under the moving facial features and the shoulders completed |
-| `arms.png` | Complete sleeves and relaxed hands |
-| `alternates.png` | Closed eyelids, an open mouth and open palms |
-
-Three scripts turn them into a rig:
-
-| Script | Does |
-| --- | --- |
-| `illustrated.py` | Selects the regions of each plate and registers the arm landmarks |
-| `illustrated_mesh.py` | Builds meshes whose UVs point at the unchanged PNG pixels |
-| `illustrated_rig.py` | Defines the deformation fields and arm bindings |
-
-Body, head and hair share one continuous mesh, and each sleeve stays in one piece
-across the elbow. A fixed bone and an elbow bone bend the sleeve before the
-shoulder rotates it. The jacket and hair cover the sleeve roots, and the hands
-swap beneath the cuffs, so no seam shows when she moves. The artwork is
-1024 × 1536; the canvas adds 64 pixels above and below as room for motion.
+| `blender/figure.py` | Builds the model and renders the parts; `facial.py`, `tresses.py` and `costume.py` beside it hold the face, hair and clothes |
+| `cutout.py` | Crops the renders, splits the sleeves at the elbow and writes `artwork/parts/` |
+| `layered_rig.py` | Meshes the parts and writes every movement |
+| `motions.py` | Holds the motions and expressions |
+| `build.py` | Packs and checks the archive |
 
 Rebuild the archive from the repository root, then update the copy that ships in
 the package. A test checks that the two are identical.
@@ -63,10 +69,14 @@ python examples/puppet/imeru/build.py
 Copy-Item examples/puppet/imeru.puppet rigora/resources/examples/puppet/imeru.puppet
 ```
 
-The build needs only the files in this folder. An earlier version was rendered in
-Blender; its source is still in `imeru/blender/` and is available through
-`build_native()`, but the shipped model does not use it. The look follows the
-[art direction notes](imeru/concepts/rigora-art-direction-v2.md).
+This uses the stored parts. To change the model itself, install
+[Blender](https://www.blender.org/download/) (the parts were made with 4.5 LTS), edit the
+scripts in `imeru/blender/` and add `--render`. If Blender is not found, put its full path
+in the `BLENDER_EXE` environment variable.
+
+Two earlier versions stay in the folder for study, and the shipped model uses neither:
+`build_illustrated()` packs the four painted plates in
+[`imeru/artwork/`](imeru/artwork/README.md), and `build_native()` the first Blender model.
 
 ## Make your own
 

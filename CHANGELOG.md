@@ -57,6 +57,12 @@ release.
 
 ### Changed
 
+- **Imeru has new artwork.** The bundled character is now modelled in 3D in Blender, on
+  a CC0 base, and rendered as 36 separate parts. Head turns, blinking, smiling and
+  speaking follow the 3D model, her eyes and mouth move as real openings instead of
+  swapped pictures, and the archive is 1.7 MB instead of 7.7 MB. Parameters, motions,
+  expressions and hit areas keep their names; the ids of her drawables changed, so a rig
+  you saved from the old version keeps its old artwork.
 - Undo history stores only the parts of the rig an edit changed instead of a full
   copy per step, so editing a large rig no longer waits for it.
 - Rig evaluation is faster with identical results: bone weights are converted
