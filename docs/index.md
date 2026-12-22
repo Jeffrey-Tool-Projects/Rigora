@@ -15,6 +15,16 @@ home: true
   <div class="hero-art"><img src="{{ '/assets/imeru.png' | relative_url }}" alt="Imeru, the bundled character with teal hair and an ivory and teal jacket" width="512" height="832"></div>
 </section>
 
+## See what it does
+
+<div class="film">
+  <video controls muted playsinline preload="none" width="1280" height="720" poster="{{ '/assets/intro-poster.png' | relative_url }}" aria-label="Introduction film: Imeru waves, comes apart into her 36 parts, and is edited, posed and animated in Rigora">
+    <source src="{{ '/assets/intro.mp4' | relative_url }}" type="video/mp4">
+    <a href="{{ '/assets/intro.mp4' | relative_url }}">Watch the introduction film</a>
+  </video>
+  <p>37 seconds, no sound. Also in <a href="{{ '/assets/intro-zh-tw.mp4' | relative_url }}" lang="zh-Hant">繁體中文</a> and <a href="{{ '/assets/intro-zh-cn.mp4' | relative_url }}" lang="zh-Hans">简体中文</a>.</p>
+</div>
+
 ## Choose where to begin
 
 <div class="cards">

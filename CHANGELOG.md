@@ -55,6 +55,11 @@ release.
   download does not have. NDI output no longer needs a compiler or the NDI
   SDK, because `ndi-python` now includes the library.
 
+- **Introduction film and pictures:** a 37-second film in English, Traditional Chinese
+  and Simplified Chinese, and pictures of Imeru's parts and faces, in the README files,
+  the handbook and the puppet guides. `scripts/make_intro.py` makes them again from the
+  program itself.
+
 ### Changed
 
 - **Imeru has new artwork.** The bundled character is now modelled in 3D in Blender, on

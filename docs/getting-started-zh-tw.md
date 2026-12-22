@@ -7,6 +7,14 @@ lang: zh-Hant
 
 [English](getting-started.md)
 
+<div class="film">
+  <video controls muted playsinline preload="none" width="1280" height="720" poster="{{ '/assets/intro-poster-zh-tw.png' | relative_url }}" aria-label="介紹影片：Imeru 揮手、拆成 36 個部件，並在 Rigora 中編輯、擺姿勢與播放動作">
+    <source src="{{ '/assets/intro-zh-tw.mp4' | relative_url }}" type="video/mp4">
+    <a href="{{ '/assets/intro-zh-tw.mp4' | relative_url }}">觀看介紹影片</a>
+  </video>
+  <p>37 秒，沒有聲音。</p>
+</div>
+
 ![Rigora 編輯器：中央是畫布上正在揮手的 Imeru，右側是參數，下方是動作清單](assets/editor-zh-tw.png)
 
 ## 選擇安裝方式

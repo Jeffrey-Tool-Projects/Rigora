@@ -49,6 +49,8 @@ Turn one transparent PNG into a rig with the standard parameters.
 Imeru, the bundled character: separate parts with morphs taken from a 3D model,
 jointed arms, three physics chains, hit areas, 8 motions and 7 expressions.
 
+![Hair, clothes, hands, eyes and the other parts of Imeru, each on its own tile](../docs/assets/imeru-parts.png)
+
 - **Source:** [`puppet/imeru/`](puppet/imeru/) for the build scripts and
   artwork, [`puppet/imeru.puppet`](puppet/imeru.puppet) for the result
 - **License:** MIT

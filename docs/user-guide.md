@@ -19,7 +19,10 @@ detail, in [English](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/p
 
 A character moves through its **parameters**, such as `ParamAngleX` for turning the
 head. Sliders, motions, webcam tracking and desktop scripts all drive the same
-parameters, so what you rig once works everywhere.
+parameters, so what you rig once works everywhere. These are one character with
+different parameter values:
+
+![Six faces of Imeru: neutral, happy, surprised, looking aside, sad and winking](assets/imeru-expressions.png)
 
 ## Import your art
 
@@ -28,6 +31,11 @@ parameters, so what you rig once works everywhere.
 | One transparent PNG | **File > Import PNG…** | One textured mesh and the standard parameters, ready for you to rig |
 | A layered PSD | **File > Import PSD…** | One drawable per layer, with eyes, mouth, head and hair rigged from the layer names |
 | A Cubism model | **File > Import Cubism…** | A converted rig with its motions, expressions and physics |
+
+The more separate parts the art has, the more can move. Imeru has 36, each drawn
+complete even where another part covers it:
+
+![Hair, clothes, hands, eyes and the other parts of Imeru, each on its own tile](assets/imeru-parts.png)
 
 PSD and Cubism imports first show a preview of every layer or file and everything
 the import cannot carry over. Nothing changes until you accept it. Cubism `.moc3`

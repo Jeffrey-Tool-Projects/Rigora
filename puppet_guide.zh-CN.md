@@ -31,6 +31,10 @@
 
 ## 快速开始
 
+[![Imeru 挥手、拆成各个部件、随滑块转头并变换表情](docs/assets/intro-zh-cn.webp)](docs/assets/intro-zh-cn.mp4)
+
+[介绍视频](docs/assets/intro-zh-cn.mp4)用 37 秒介绍整个程序（没有声音）。编辑器的样子如下：
+
 ![Rigora 编辑器，画面中的 Imeru 正在挥手](docs/assets/editor-zh-cn.png)
 
 1. 运行 `rigora editor`，或打开 `Rigora.exe`。
@@ -42,6 +46,10 @@
 ---
 
 ## 从原画到完成的角色
+
+会动的东西都要画成独立的部件，被其他部件遮住的地方也要画完整。Imeru 有 36 个部件：
+
+![Imeru 的头发、衣服、手、眼睛等部件，各自放在一格](docs/assets/imeru-parts.png)
 
 1. **导入。** **文件 > 导入 PSD…** 会先列出每个图层，以及无法保留的内容，确认后才会导入
    （[从 PSD](#从-psd)）。Cubism 模型使用 **文件 > 导入 Cubism…**。
@@ -438,6 +446,10 @@ WAV 文件不会存进 `.puppet` 文件。**工具 > 验证** 会列出缺少的
 
 表情在滑块与动作之上改变参数，可以相加、相乘或直接覆盖。在 **表情** 面板打开；可以同时使用好几个，
 按打开的顺序应用。Imeru 有七个表情，包括 `smile`、`surprised` 与 `sleepy`。
+
+不用表情，直接用滑块或动作控制同一组参数，也能做出各种神情：
+
+![Imeru 的六种神情：平静、开心、惊讶、看向旁边、难过、眨单眼](docs/assets/imeru-expressions.png)
 
 ### 姿势组
 

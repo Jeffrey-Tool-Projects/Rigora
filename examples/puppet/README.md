@@ -9,8 +9,11 @@ the editor, or **Load bundled Imeru** in the **Desktop Pet** tab.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`imeru.puppet`](imeru.puppet) | 1024 × 1664 | 40 | 31 | 4 | 3 | 8 | 7 |
 
-More pictures from the same rig: [a waving pose](imeru/preview-wave.png) and
-[the `wave` motion](imeru/preview-wave.webp).
+More from the same rig: [a waving pose](imeru/preview-wave.png),
+[the `wave` motion](imeru/preview-wave.webp) and the
+[introduction film](../../docs/assets/intro.mp4).
+
+![Six faces of Imeru: neutral, happy, surprised, looking aside, sad and winking](../../docs/assets/imeru-expressions.png)
 
 ## What the rig does
 
@@ -39,6 +42,8 @@ The 2D rig is what Rigora plays; Blender is needed only to change the artwork.
 CC0 base character ─► Blender model ─► one picture per part ─► 2D meshes and movement
 imeru/model/          imeru/blender/   imeru/artwork/parts/    imeru.puppet
 ```
+
+![Hair, clothes, hands, eyes and the other parts of Imeru, each on its own tile](../../docs/assets/imeru-parts.png)
 
 1. **Base.** Her body, face and hands start from a character that pixiv released
    under CC0. [`imeru/model/README.md`](imeru/model/README.md) names the source.
