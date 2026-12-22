@@ -149,19 +149,21 @@ class _WebcamCheck:
         self.cameras.append(_Camera(index, self.frames))
         return self.cameras[-1]
 
+    def _detect_face(self, *_frame):
+        """The landmarks of a face, as long as one is in view."""
+        return np.zeros((478, 3)) if self.face_visible else None
+
     @contextmanager
     def stand_ins(self):
         from rigora.puppet import webcam_tracker as wt
         fake_cv2 = SimpleNamespace(VideoCapture=self._capture, cvtColor=lambda f, _c: f,
                                    COLOR_BGR2RGB=4)
-        face = np.zeros((478, 3))
         with ExitStack() as stack:
             stack.enter_context(_stub_modules(cv2=fake_cv2, mediapipe=_module("mediapipe")))
             stack.enter_context(patch.object(
                 wt, "_build_face_landmarker",
                 return_value=SimpleNamespace(close=lambda: None)))
-            stack.enter_context(patch.object(
-                wt, "_detect_face", lambda *_a: face if self.face_visible else None))
+            stack.enter_context(patch.object(wt, "_detect_face", self._detect_face))
             stack.enter_context(patch.object(
                 wt, "landmarks_to_params", return_value={"ParamAngleX": self.ANGLE}))
             yield
