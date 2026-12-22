@@ -180,6 +180,14 @@ class PetFeatureTogglesMixin:
         the workspace edit roundtrips through here."""
         self._click_sfx_ctl.set_enabled(enabled)
 
+    def set_click_sound(self, event: str, path: str) -> None:
+        """Play the WAV file ``path`` on ``event``; an empty path silences it."""
+        self._click_sfx_ctl.set_sound(event, path)
+
+    def set_click_sfx_volume(self, volume: float) -> None:
+        """Volume of the click sounds, 0.0 - 1.0."""
+        self._click_sfx_ctl.set_volume(volume)
+
     def click_sfx_enabled(self) -> bool:
         return self._click_sfx_ctl.is_enabled()
 

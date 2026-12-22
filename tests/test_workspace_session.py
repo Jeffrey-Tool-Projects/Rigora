@@ -144,6 +144,7 @@ def test_timeline_drag_is_one_undo_step(editor, qapp):
         view.edit_finished.emit()
         assert editor.session.undo()
         assert editor.session.document.motions[0].tracks[0].segments[0].p1 == (1.0, 1.0)
-        assert not editor.session.can_undo and not editor.session.dirty
+        assert not editor.session.can_undo
+        assert not editor.session.dirty
     finally:
         view.deleteLater()

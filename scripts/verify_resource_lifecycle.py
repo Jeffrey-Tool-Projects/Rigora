@@ -225,7 +225,7 @@ def check_repeated_close(app, imeru_path: Path, rounds: int, workdir: Path) -> d
     return result
 
 
-def run(output: Path, cycles: int, rounds: int) -> dict:
+def run(cycles: int, rounds: int) -> dict:
     from PySide6.QtWidgets import QApplication
     from rigora.puppet.document_io import load_puppet
     from rigora.system import settings
@@ -263,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.setdefault("RIGORA_DATA_DIR", tempfile.mkdtemp(prefix="rigora-life-data-"))
     args.output.mkdir(parents=True, exist_ok=True)
     try:
-        report = run(args.output, args.cycles, args.rounds)
+        report = run(args.cycles, args.rounds)
     except Exception as exc:   # noqa: BLE001 - every failure must land in the report
         import traceback
         report = {"status": "failed", "error": str(exc), "traceback": traceback.format_exc()}

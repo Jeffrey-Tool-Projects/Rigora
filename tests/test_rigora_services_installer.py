@@ -98,7 +98,8 @@ def test_unexpected_errors_are_reported_and_logged_with_traceback(run_worker, ca
     assert [c[-1] for c in commands] == ["a"]
     assert results == [(False, "bug in the runner")]
     (record,) = _tracebacks(caplog)
-    assert record.exc_info[0] is RuntimeError and "a" in record.getMessage()
+    assert record.exc_info[0] is RuntimeError
+    assert "a" in record.getMessage()
 
 
 def test_check_missing_counts_any_import_failure_as_missing(monkeypatch):
@@ -208,7 +209,8 @@ def test_import_worker_reports_failure_without_false_success(qapp, caplog, monke
     with caplog.at_level("DEBUG", logger="rigora"):
         worker.run()
     assert imported == ["fine_pkg"]
-    assert done == [] and errors == ["broken_pkg: package init failed"]
+    assert done == []
+    assert errors == ["broken_pkg: package init failed"]
     (record,) = [r for r in caplog.records if "cannot import" in r.getMessage()]
     assert "broken_pkg" in record.getMessage()
     assert record.exc_info[0] is RuntimeError

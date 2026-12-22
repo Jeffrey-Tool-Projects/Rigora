@@ -235,7 +235,7 @@ def part_object(base: Base, name: str, part: str, material, *, mask=None, offset
     if relax:
         points = smooth(points, faces, relax)
     normals = vertex_normals(points, faces)
-    if normals_point_in(points, faces, normals):
+    if winding_points_in(points, faces):
         normals = -normals
     points = points + normals * offset
     if shape:
@@ -245,8 +245,8 @@ def part_object(base: Base, name: str, part: str, material, *, mask=None, offset
                         rows=rows)
 
 
-def normals_point_in(points: np.ndarray, faces: np.ndarray, normals: np.ndarray) -> bool:
-    """Whether the winding of *faces* makes *normals* point into the body."""
+def winding_points_in(points: np.ndarray, faces: np.ndarray) -> bool:
+    """Whether the winding of *faces* makes their normals point into the body."""
     tri = points[faces]
     volume = np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum()
     return bool(volume < 0)

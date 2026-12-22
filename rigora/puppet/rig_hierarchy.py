@@ -177,7 +177,7 @@ def set_parameter_range(
     parameter = document.parameter(parameter_id)
     if parameter is None:
         raise ValueError(f"no parameter {parameter_id!r}")
-    if not minimum < maximum:
+    if minimum >= maximum:
         raise ValueError("minimum must be below maximum")
     if not minimum <= default <= maximum:
         raise ValueError("default must lie within the range")

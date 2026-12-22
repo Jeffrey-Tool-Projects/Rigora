@@ -340,7 +340,9 @@ face, without changing the motions. Open **Edit > Compositions…**:
 3. Drag the character to move it, click it to get a reaction, and right-click it for
    motions, expressions and size.
 
-The **Characters** page runs up to eight characters, each with its own script and settings.
+The **Characters** page runs up to eight characters, each with its own script and settings,
+and can let a local language model write fresh lines. **Live drivers** makes the character
+breathe, blink, follow the mouse or sway to music, and **Sounds** gives it click sounds.
 Scripts hold what a character says and how it reacts to clicks, dropped files, hotkeys and
 timers; **Edit script…** checks the rules before they run. The
 [desktop companions guide](docs/desktop-companions.md) covers all of it, and

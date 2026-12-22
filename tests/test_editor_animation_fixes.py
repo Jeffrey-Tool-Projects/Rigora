@@ -192,7 +192,8 @@ def test_a_refused_edit_reloads_what_was_rolled_back():
         document.parameters.clear()
         raise ValueError("no")
     assert run_document_edit(workspace, "Smooth weights", edit) is None
-    assert [p.id for p in shown[0]] == ["ParamA"] and said == ["Smooth weights failed: no"]
+    assert [p.id for p in shown[0]] == ["ParamA"]
+    assert said == ["Smooth weights failed: no"]
     assert run_document_edit(workspace, "Edit", lambda document: 5) == 5
 
 
@@ -204,12 +205,14 @@ def test_the_loop_box_reports_an_edit_and_the_playhead_moves_while_playing(canva
     edits = []
     dock.motion_edited.connect(lambda: edits.append(True))
     dock._loop_box.setChecked(True)
-    assert edits == [True] and canvas.document().motions[0].loop
+    assert edits == [True]
+    assert canvas.document().motions[0].loop
     dock.player().play()
     assert dock._playhead_timer.isActive()
     dock.player()._elapsed = 5.0                    # the third time round
     dock._show_playhead()
-    assert dock._scrub.value() == 500 and dock._time_label.text() == "1.00 / 2.00 s"
+    assert dock._scrub.value() == 500
+    assert dock._time_label.text() == "1.00 / 2.00 s"
     dock.player().pause()
     assert not dock._playhead_timer.isActive()
     dock.player().shutdown()
@@ -333,7 +336,8 @@ def test_the_mouth_does_not_drift_from_the_sound():
     samples = np.zeros(rate * 60)
     samples[rate * 59:] = 0.5
     loud = np.flatnonzero(rms_envelope(samples, rate, fps) > 0.4)
-    assert loud[0] == 59 * fps and loud[-1] == 60 * fps - 1
+    assert loud[0] == 59 * fps
+    assert loud[-1] == 60 * fps - 1
 
 
 # ---- dialogs ---------------------------------------------------------------------
@@ -374,7 +378,8 @@ def test_physics_chains_keep_edits_when_switching_and_nothing_else_changes(qapp,
     dialog.chains.setCurrentRow(0)
     dialog.table.setItem(0, 0, QTableWidgetItem("heavy"))
     dialog.chains.setCurrentRow(1)
-    assert dialog.chains.currentRow() == 0 and "number" in dialog.message.text()
+    assert dialog.chains.currentRow() == 0
+    assert "number" in dialog.message.text()
     parent.deleteLater()
 
 
@@ -384,8 +389,9 @@ def test_a_damaged_preset_file_is_not_overwritten(tmp_path, content):
     path.write_text(content, encoding="utf-8")
     store = PresetStore(path)
     assert "hair_short" in store.names()
+    preset = rig_to_preset(_physics().physics_rigs[0])
     with pytest.raises(ValueError, match="cannot read"):
-        store.save("mine", rig_to_preset(_physics().physics_rigs[0]))
+        store.save("mine", preset)
     assert path.read_text(encoding="utf-8") == content
 
 

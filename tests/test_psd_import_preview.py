@@ -151,7 +151,8 @@ def test_build_matches_preview_and_reads_the_file_once(tmp_path):
         assert drawable.texture == layer.texture
         xs = [v[0] for v in drawable.vertices]
         ys = [v[1] for v in drawable.vertices]
-        assert (min(xs), min(ys), max(xs), max(ys)) == layer.bounds
+        bounds = (min(xs), min(ys), max(xs), max(ys))
+        assert bounds == layer.bounds
 
 
 def test_no_importable_layer_raises(tmp_path):

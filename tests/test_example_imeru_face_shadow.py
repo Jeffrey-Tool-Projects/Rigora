@@ -37,7 +37,8 @@ def angles(face) -> np.ndarray:
 
 def test_face_rows_measure_the_half_width_of_every_row(face):
     rows = fs.face_rows(face, CX)
-    assert min(rows) == 550 and max(rows) == 729
+    assert min(rows) == 550
+    assert max(rows) == 729
     assert rows[640] == pytest.approx(70.0, abs=1.0)
     assert rows[551] < rows[640]
 
@@ -62,7 +63,8 @@ def test_every_key_shadow_contains_the_one_before(face):
     assert len(masks) == len(fs.KEY_ANGLES)
     for smaller, larger in zip(masks, masks[1:], strict=False):
         assert not (smaller & ~larger).any()
-    assert masks[-1][640, int(CX) + 30] and not masks[-1][640, int(CX) - 30]
+    assert masks[-1][640, int(CX) + 30]
+    assert not masks[-1][640, int(CX) - 30]
 
 
 def test_a_drawn_key_shadow_can_give_light_back_but_the_nested_one_keeps_it(face):
@@ -74,8 +76,10 @@ def test_a_drawn_key_shadow_can_give_light_back_but_the_nested_one_keeps_it(face
 
 
 def test_the_nose_shadow_appears_past_thirty_degrees_and_the_lit_patch_between_fifty_and_85():
-    assert fs._nose(30.0, CX) is None and fs._nose(45.0, CX) is not None
-    assert fs._lit_triangle(50.0, CX) is None and fs._lit_triangle(85.0, CX) is None
+    assert fs._nose(30.0, CX) is None
+    assert fs._nose(45.0, CX) is not None
+    assert fs._lit_triangle(50.0, CX) is None
+    assert fs._lit_triangle(85.0, CX) is None
     small, large = fs._lit_triangle(80.0, CX), fs._lit_triangle(55.0, CX)
     span = lambda tri: max(x for x, _ in tri) - min(x for x, _ in tri)  # noqa: E731
     assert span(small) < span(large)
@@ -83,7 +87,8 @@ def test_the_nose_shadow_appears_past_thirty_degrees_and_the_lit_patch_between_f
 
 def test_the_map_holds_light_angles_and_grows_toward_the_far_edge(face, angles):
     inside = face > 0
-    assert angles[inside].min() >= 0.0 and angles[inside].max() <= 90.0
+    assert angles[inside].min() >= 0.0
+    assert angles[inside].max() <= 90.0
     assert (angles[~inside] == 90.0).all()
     row = angles[640]
     assert row[int(CX) - 40] == 90.0
@@ -95,7 +100,8 @@ def test_a_pixel_between_two_key_shadows_gets_an_angle_between_them(face, angles
     ys, xs = np.nonzero(second & ~first & (face > 0))
     values = angles[ys, xs]
     assert len(values) > 0
-    assert (values >= fs.KEY_ANGLES[1]).all() and (values <= fs.KEY_ANGLES[2]).all()
+    assert (values >= fs.KEY_ANGLES[1]).all()
+    assert (values <= fs.KEY_ANGLES[2]).all()
     assert values.min() < values.max()
 
 
@@ -103,11 +109,13 @@ def test_the_rings_split_the_face_by_side(face):
     layers = fs.shade_layers(face, CX)
     assert list(layers) == list(fs.RINGS)
     xs = np.nonzero(layers["face_shade_0"][..., 3].any(axis=0))[0]
-    assert len(xs) and xs.max() < CX
+    assert len(xs)
+    assert xs.max() < CX
     for name in ("face_shade_1", "face_shade_2", "face_shade_3", "face_shade_4"):
         xs = np.nonzero(layers[name][..., 3].any(axis=0))[0]
         # the nose shadow wraps a couple of pixels past the centre line
-        assert len(xs) and xs.min() >= CX - 3, name
+        assert len(xs), name
+        assert xs.min() >= CX - 3, name
     for layer in layers.values():
         assert not layer[..., 3][face == 0].any()
         assert tuple(layer[..., :3][layer[..., 3] > 0][0]) == fs.SHADE

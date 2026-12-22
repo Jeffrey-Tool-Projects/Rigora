@@ -36,11 +36,13 @@ _BORROWED = (
     "_on_speech_toggled", "_on_opacity_changed", "_on_snap_changed", "_on_size_changed",
     "_on_idle_toggled", "_on_idle_motion_toggled", "_on_blink_toggled", "_on_drag_toggled",
     "_on_gaze_toggled", "_on_hotkeys_toggled", "_on_hotkey_edited", "_on_mic_toggled",
-    "_on_webcam_toggled", "pet_window", "attach_tray",
+    "_on_webcam_toggled", "_on_music_toggled", "_on_minigame_toggled", "pet_window",
+    "attach_tray",
 )
 
 _DRIVER_BOXES = ("_idle_check", "_idle_motion_check", "_blink_check", "_drag_check",
-                 "_gaze_check", "_mic_check", "_webcam_check")
+                 "_gaze_check", "_minigame_check", "_mic_check", "_music_check",
+                 "_webcam_check")
 
 
 @pytest.fixture(autouse=True)
@@ -186,6 +188,7 @@ def test_show_on_launch_is_persisted():
     ("_on_blink_toggled", "set_auto_blink_enabled"),
     ("_on_drag_toggled", "set_drag_track_enabled"),
     ("_on_gaze_toggled", "set_mouse_gaze_enabled"),
+    ("_on_minigame_toggled", "set_idle_minigame_enabled"),
 ])
 def test_each_toggle_drives_its_pet_setter_with_a_bool(host, pet, handler, setter):
     getattr(host, handler)(1)
@@ -225,6 +228,8 @@ def test_size_change_does_not_create_the_pet_but_is_saved(qapp, pet):
 @pytest.mark.parametrize(("handler", "box", "setter", "message"), [
     ("_on_mic_toggled", "_mic_check", "set_mic_lipsync_enabled",
      "Mic lip-sync needs sounddevice — pip install sounddevice"),
+    ("_on_music_toggled", "_music_check", "set_music_rhythm_enabled",
+     "Music rhythm needs sounddevice and a Windows loopback device"),
     ("_on_webcam_toggled", "_webcam_check", "set_webcam_tracking_enabled",
      "Webcam tracking needs opencv-python + mediapipe"),
     ("_on_hotkeys_toggled", "_hotkey_check", "set_hotkeys_enabled",
@@ -244,7 +249,7 @@ def test_a_missing_dependency_unticks_quietly_and_says_why(qapp, handler, box, s
 
 
 @pytest.mark.parametrize("handler", ["_on_mic_toggled", "_on_webcam_toggled",
-                                     "_on_hotkeys_toggled"])
+                                     "_on_music_toggled", "_on_hotkeys_toggled"])
 def test_a_driver_that_starts_or_is_turned_off_leaves_the_status(qapp, handler):
     getattr(_Host(_FakePet(ok=True)), handler)(True)
     host = _Host(_FakePet(ok=False))
@@ -392,7 +397,8 @@ def test_the_overlay_is_built_once_and_announced(qapp, monkeypatch):
     assert PetWorkspace._ensure_pet_window(host) is window
     assert emitted == [window]
     assert seen == [("drivers", {"auto_idle": False, "idle_motion": False, "auto_blink": True,
-                                 "drag_track": False, "mouse_gaze": False}),
+                                 "drag_track": False, "mouse_gaze": False,
+                                 "music_rhythm": False, "idle_minigame": False}),
                     ("hotkeys_enabled", True)]
     window.visibility_changed.emit(True)
     window.setting_changed.emit("opacity", 0.5)
@@ -462,6 +468,8 @@ _DRIVER_HANDLERS = {
     "_blink_check": "_on_blink_toggled", "_drag_check": "_on_drag_toggled",
     "_gaze_check": "_on_gaze_toggled", "_mic_check": "_on_mic_toggled",
     "_webcam_check": "_on_webcam_toggled", "_hotkey_check": "_on_hotkeys_toggled",
+    "_music_check": "_on_music_toggled", "_minigame_check": "_on_minigame_toggled",
+    "_sounds_check": "_on_sounds_toggled",
 }
 
 
@@ -474,7 +482,7 @@ def test_the_built_tab_wires_every_driver_and_orders_its_pages(qapp, monkeypatch
     try:
         tabs = ws.findChild(QTabWidget, "petSettingsTabs")
         assert [tabs.tabText(i) for i in range(tabs.count())] == [
-            "Window", "Live drivers", "Pet script", "Global hotkeys", "Characters"]
+            "Window", "Live drivers", "Sounds", "Pet script", "Global hotkeys", "Characters"]
         for attr, handler in _DRIVER_HANDLERS.items():
             getattr(ws, attr).setChecked(True)
             assert calls[-1] == (handler, True), attr

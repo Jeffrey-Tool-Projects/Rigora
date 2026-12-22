@@ -66,7 +66,8 @@ def test_conversion_preview_lists_blockers_and_skips_without_loading_sdk(bundle)
     assert codes["expression_missing"] == {"smile"}
     assert codes["motion_curves_skipped"] == {"Idle/idle"}
     detail = next(d.detail for d in preview.differences if d.code == "motion_curves_skipped")
-    assert "1 Model" in detail and "1 PartOpacity" in detail
+    assert "1 Model" in detail
+    assert "1 PartOpacity" in detail
     assert {"pose_not_converted", "user_data_ignored", "keyforms_sampled",
             "unlisted_motions_added"} <= set(codes)
     assert preview.motion_names == ("Idle/idle",)

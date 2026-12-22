@@ -44,7 +44,9 @@ def _quiet_then_loud(path: Path) -> Path:
 def test_the_mouth_follows_the_loudness_and_closes_at_the_end(tmp_path):
     motion = lipsync_motion(_quiet_then_loud(tmp_path / "line.wav"), name="line",
                             param_id="ParamMouthOpenY", mouth_range=(0.0, 1.0))
-    assert motion is not None and motion.name == "line" and motion.loop is False
+    assert motion is not None
+    assert motion.name == "line"
+    assert motion.loop is False
     assert motion.duration == pytest.approx(1.0, abs=1.0 / LIPSYNC_FPS)
     (track,) = motion.tracks
     assert track.param_id == "ParamMouthOpenY"
@@ -77,8 +79,9 @@ def test_a_silent_file_gives_no_motion(tmp_path):
 
 
 def test_an_unsupported_wav_is_refused(tmp_path):
+    path = _wav(tmp_path / "deep.wav", [0] * 30, width=3)
     with pytest.raises(ValueError, match="sample width"):
-        lipsync_motion(_wav(tmp_path / "deep.wav", [0] * 30, width=3), name="d", param_id="P")
+        lipsync_motion(path, name="d", param_id="P")
 
 
 def _host(document):
@@ -110,7 +113,8 @@ def test_the_handler_adds_the_motion_and_picks_it(tmp_path):
                                         conflict="replace")
     assert [m.name for m in doc.motions] == ["lipsync_line"]          # replaced, as chosen
     assert doc.motions[0].duration == pytest.approx(1.0, abs=0.05)
-    assert loaded == [doc] and picked == ["lipsync_line"]
+    assert loaded == [doc]
+    assert picked == ["lipsync_line"]
     assert said[0][0] == "puppet_lipsync_audio_done"
 
 
@@ -132,4 +136,6 @@ def test_the_handler_reports_what_it_could_not_use(tmp_path, make, key):
     doc = PuppetDocument()
     host, said, loaded, _ = _host(doc)
     PuppetWorkspace._add_lipsync_motion(host, make(tmp_path), _mouth())
-    assert [k for k, _ in said] == [key] and loaded == [] and doc.motions == []
+    assert [k for k, _ in said] == [key]
+    assert loaded == []
+    assert doc.motions == []

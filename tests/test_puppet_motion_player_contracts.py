@@ -567,7 +567,8 @@ def test_play_group_single_candidate_skips_the_random_pick(qapp, clock,
     only = _motion(group="Tap")
     try:
         assert player.play_group("Tap", [_motion(group="Idle"), only]) is only
-        assert player.motion() is only and player.is_playing()
+        assert player.motion() is only
+        assert player.is_playing()
     finally:
         player._timer.stop()  # noqa: SLF001
         player.deleteLater()
@@ -705,7 +706,8 @@ def test_play_during_a_fade_out_keeps_playing(qapp, clock):
         player.play()
         clock.now += 0.6
         player._on_tick()  # noqa: SLF001
-        assert player.is_playing() and not player.is_fading_out()
+        assert player.is_playing()
+        assert not player.is_fading_out()
         assert player.elapsed() == pytest.approx(0.6)
     finally:
         player._timer.stop()  # noqa: SLF001

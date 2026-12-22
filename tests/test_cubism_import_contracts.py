@@ -382,7 +382,8 @@ def test_native_conversion_skips_a_broken_motion_and_keeps_the_rest(tmp_path, ca
         "Expressions": [{"File": "smile.exp3.json"}]}}, tmp_path)
     assert [(m.name, m.group) for m in doc.motions] == [("Idle/good", "Idle"), ("orphan", "Idle")]
     assert [e.name for e in doc.expressions] == ["smile"]
-    assert "bad.motion3.json" in caplog.text and "broken.motion3.json" in caplog.text
+    assert "bad.motion3.json" in caplog.text
+    assert "broken.motion3.json" in caplog.text
 
 
 @pytest.mark.parametrize("at_rest,opacity", [(True, 0.5), (False, 1.0)])
@@ -392,7 +393,8 @@ def test_a_visibility_curve_keeps_a_visible_parts_own_opacity(at_rest, opacity):
     from rigora.puppet.document import Drawable
     drawable = Drawable("d", "t", [], [], [], visible=at_rest, opacity=0.5 if at_rest else 0.0)
     _emit_opacity_curve(drawable, ParameterInfo("P", 0.0, 1.0, 0.0), at_rest, True, not at_rest)
-    assert drawable.visible and drawable.opacity == opacity
+    assert drawable.visible
+    assert drawable.opacity == opacity
 
 
 def test_a_library_without_the_cubism_functions_is_a_bridge_error():

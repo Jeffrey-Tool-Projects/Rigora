@@ -78,11 +78,11 @@ class PuppetCanvasPhysicsMixin:
             self._physics_lag = max(0.0, self._physics_lag - steps * _PHYSICS_STEP)
             self.step_physics(_PHYSICS_STEP, steps)
 
-    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+    def showEvent(self, event) -> None:  # noqa: N802  # NOSONAR - Qt override
         super().showEvent(event)
         self._sync_physics_timer()
 
-    def hideEvent(self, event) -> None:  # noqa: N802 - Qt override
+    def hideEvent(self, event) -> None:  # noqa: N802  # NOSONAR - Qt override
         super().hideEvent(event)
         self._sync_physics_timer()
 

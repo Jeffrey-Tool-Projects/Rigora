@@ -60,7 +60,8 @@ def test_native_tracker_gets_a_session_with_capped_messages():
     sessions = _accept(tracker)
     assert tracker in sessions
     assert tracker.calls == [("message", MAX_MESSAGE_BYTES), ("frame", MAX_MESSAGE_BYTES)]
-    assert tracker.textMessageReceived.slots and tracker.disconnected.slots
+    assert tracker.textMessageReceived.slots
+    assert tracker.disconnected.slots
 
 
 @pytest.mark.parametrize("origin", ["https://evil.example", "null", "http://["])

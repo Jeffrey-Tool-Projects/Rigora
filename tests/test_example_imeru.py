@@ -33,7 +33,8 @@ def doc():
 
 def test_bundled_archive_is_valid_and_the_only_example():
     report = check_puppet_file(RIG)
-    assert report["valid"] and report["issues"] == []
+    assert report["valid"]
+    assert report["issues"] == []
     assert sorted(p.name for p in RIG.parent.glob("*.puppet")) == ["imeru.puppet"]
 
 
@@ -148,7 +149,8 @@ def test_blink_and_smile_close_the_lids_over_the_eye(doc, side, x):
         posed = compose_all_drawables(doc, {**values, **change})["face"]
         gap[name] = _gap(posed, face.uvs, *lids)
     assert gap["open"] > 20.0
-    assert gap["shut"] < 0.4 * gap["open"] and gap["smile"] < 0.4 * gap["open"]
+    assert gap["shut"] < 0.4 * gap["open"]
+    assert gap["smile"] < 0.4 * gap["open"]
 
 
 @pytest.mark.parametrize("side", ["r", "l"])
@@ -168,7 +170,8 @@ def test_gaze_moves_the_iris_and_leaves_the_eye_white(doc, side):
     rest = compose_all_drawables(doc, values)
     looked = compose_all_drawables(doc, {**values, "ParamEyeBallX": 1.0})
     moved = np.asarray(looked[f"iris_{side}"]) - np.asarray(rest[f"iris_{side}"])
-    assert moved[:, 0].min() > 3.0 and np.abs(moved[:, 1]).max() < 1e-6
+    assert moved[:, 0].min() > 3.0
+    assert np.abs(moved[:, 1]).max() < 1e-6
     np.testing.assert_allclose(rest["eye_white"], looked["eye_white"])
 
 
@@ -179,7 +182,8 @@ def test_the_mouth_rests_shut_and_opens(doc):
     shut = _gap(compose_all_drawables(doc, values)["face"], face.uvs, *lips)
     opened = _gap(compose_all_drawables(doc, {**values, "ParamMouthOpenY": 1.0})["face"],
                   face.uvs, *lips)
-    assert shut < 2.5 and opened > 12.0
+    assert shut < 2.5
+    assert opened > 12.0
 
 
 def test_cheeks_fade_in(doc):
@@ -287,7 +291,8 @@ def test_builder_packs_the_stored_parts_without_starting_blender(tmp_path, monke
     monkeypatch.setattr(module.cutout, "render", reject_render)
     output = tmp_path / "imeru.puppet"
     report = module.build(output)
-    assert report["valid"] and not report["issues"]
+    assert report["valid"]
+    assert not report["issues"]
     built, bundled = load_puppet(output), load_puppet(RIG)
     assert built.textures == bundled.textures
     assert [d.id for d in built.drawables] == [d.id for d in bundled.drawables]

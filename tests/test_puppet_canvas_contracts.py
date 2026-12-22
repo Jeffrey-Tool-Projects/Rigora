@@ -232,10 +232,12 @@ def test_physics_timer_start_repeat_stop():
                 _physics_timer=timer, _physics_clock=4.0, _physics_lag=1.0,
                 isVisible=lambda: True)
     host._sync_physics_timer()
-    assert host._physics_clock is None and host._physics_lag == 0.0
+    assert host._physics_clock is None
+    assert host._physics_lag == 0.0
     host._physics_clock, host._physics_lag = 8.0, 0.01
     host._sync_physics_timer()
-    assert host._physics_clock == 8.0 and host._physics_lag == 0.01
+    assert host._physics_clock == 8.0
+    assert host._physics_lag == 0.01
     host.isVisible = lambda: False
     host._sync_physics_timer()
     host._sync_physics_timer()

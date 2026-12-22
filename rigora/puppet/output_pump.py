@@ -83,35 +83,44 @@ class FramePump:
         return not displaced
 
     def _run(self) -> None:
-        while True:
-            with self._cond:
-                while not self._queue and not self._stop:
-                    self._cond.wait()
-                if self._stop:
-                    return
-                frame = self._queue.popleft()
-                self.stats.queue_depth = len(self._queue)
+        while (taken := self._take()) is not None:
+            frame, = taken
             started = self._clock()
             try:
                 self._send(frame)
             except Exception as exc:   # noqa: BLE001 - receivers raise anything
-                self.stats.send_errors += 1
-                self.stats.last_error = str(exc) or type(exc).__name__
-                self._consecutive_errors += 1
-                if self._consecutive_errors >= self.max_errors:
-                    self._failed = True
-                    self.stats.connected = False
-                continue
-            finished = self._clock()
-            self._consecutive_errors = 0
-            self.stats.sent += 1
-            self.stats.send_ms = round((finished - started) * 1000, 2)
-            if self._last_sent is not None and finished > self._last_sent:
-                fps = 1.0 / (finished - self._last_sent)
-                self.stats.measured_fps = round(
-                    fps if self.stats.measured_fps == 0 else
-                    0.9 * self.stats.measured_fps + 0.1 * fps, 2)
-            self._last_sent = finished
+                self._note_failure(exc)
+            else:
+                self._note_sent(started, self._clock())
+
+    def _take(self) -> tuple | None:
+        """Wait for the oldest frame and return it as ``(frame,)``; ``None`` once closed."""
+        with self._cond:
+            self._cond.wait_for(lambda: self._queue or self._stop)
+            if self._stop:
+                return None
+            frame = self._queue.popleft()
+            self.stats.queue_depth = len(self._queue)
+            return (frame,)
+
+    def _note_failure(self, exc: Exception) -> None:
+        self.stats.send_errors += 1
+        self.stats.last_error = str(exc) or type(exc).__name__
+        self._consecutive_errors += 1
+        if self._consecutive_errors >= self.max_errors:
+            self._failed = True
+            self.stats.connected = False
+
+    def _note_sent(self, started: float, finished: float) -> None:
+        self._consecutive_errors = 0
+        self.stats.sent += 1
+        self.stats.send_ms = round((finished - started) * 1000, 2)
+        if self._last_sent is not None and finished > self._last_sent:
+            fps = 1.0 / (finished - self._last_sent)
+            self.stats.measured_fps = round(
+                fps if self.stats.measured_fps == 0 else
+                0.9 * self.stats.measured_fps + 0.1 * fps, 2)
+        self._last_sent = finished
 
     def close(self, timeout: float = 2.0) -> bool:
         """Stop the worker, dropping queued frames; ``True`` once it exited."""

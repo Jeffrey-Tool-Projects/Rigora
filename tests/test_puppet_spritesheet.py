@@ -58,12 +58,14 @@ class TestComposeSpritesheet:
             compose_spritesheet([], cols=2)
 
     def test_non_positive_cols_raises(self):
+        frames = [_frame(1)]
         with pytest.raises(ValueError, match="cols must be positive"):
-            compose_spritesheet([_frame(1)], cols=0)
+            compose_spritesheet(frames, cols=0)
 
     def test_mismatched_shapes_raise(self):
+        frames = [_frame(1, w=3), _frame(2, w=5)]
         with pytest.raises(ValueError, match="same shape"):
-            compose_spritesheet([_frame(1, w=3), _frame(2, w=5)], cols=2)
+            compose_spritesheet(frames, cols=2)
 
 
 class TestSaveSpritesheet:

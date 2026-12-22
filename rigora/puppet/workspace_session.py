@@ -5,7 +5,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QInputDialog, QMessageBox
 
 from rigora.i18n.language_wrapper import language_wrapper
-from rigora.puppet.document_session import DocumentSession
+from rigora.puppet.document_session import EDIT_LABEL, DocumentSession
 from rigora.puppet.recovery import RecoveryStore
 from rigora.system.app_paths import app_dir
 from rigora.system.settings import user_setting_dict
@@ -58,11 +58,11 @@ class PuppetSessionMixin:
         if document is not self.session.document:
             self._cancel_document_work()
             self.session.bind(document, saved=True)
-        elif self.session.checkpoint("Edit document"):
+        elif self.session.checkpoint(EDIT_LABEL):
             self._stop_document_outputs()
         self._update_session_actions()
 
-    def _commit_edit(self, label: str = "Edit document") -> None:
+    def _commit_edit(self, label: str = EDIT_LABEL) -> None:
         if self.session.checkpoint(label):
             self._stop_document_outputs()
         self._update_session_actions()

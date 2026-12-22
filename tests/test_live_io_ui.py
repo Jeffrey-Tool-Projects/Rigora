@@ -20,11 +20,13 @@ def test_input_settings_dialog_edits_creates_and_deletes_profiles(qapp, monkeypa
     assert dialog._mic_box.currentData() == "USB mic"                   # noqa: SLF001
     dialog._spins["sensitivity"].setValue(2.5)                          # noqa: SLF001
     profile = dialog.profile()
-    assert profile.name == "Desk" and profile.sensitivity == 2.5
+    assert profile.name == "Desk"
+    assert profile.sensitivity == 2.5
     assert profiles["Desk"].sensitivity == 1.0                          # caller's copy untouched
     monkeypatch.setattr(module.QInputDialog, "getText", lambda *a, **k: ("Stream", True))
     dialog._new_profile()                                               # noqa: SLF001
-    assert dialog.profile().name == "Stream" and dialog.profile().sensitivity == 2.5
+    assert dialog.profile().name == "Stream"
+    assert dialog.profile().sensitivity == 2.5
     dialog._delete_profile()                                            # noqa: SLF001
     assert dialog.deleted() == ["Stream"]
     dialog._profile_box.setCurrentText("Default")                       # noqa: SLF001
@@ -56,7 +58,8 @@ def test_input_sources_dialog_lists_owners_and_overlays(qapp):
     dialog = InputSourcesDialog(canvas)
     rows = dialog.rows()
     assert [r[1] for r in rows] == ["Webcam", "External plug-in (Tracker)", "—"]
-    assert rows[0][3] == "smile" and rows[2][2] == ""
+    assert rows[0][3] == "smile"
+    assert rows[2][2] == ""
     dialog.refresh()
     assert dialog._table.rowCount() == 3                                # noqa: SLF001
     assert owner_label("custom") == "custom"
@@ -81,7 +84,8 @@ def test_output_status_rows_show_real_names_rates_drops_and_recovery(qapp):
     rows = dialog.rows()
     assert rows[0][1:5] == ["Unity Video Capture", "640×360", "29.5 / 30", "3"]
     assert rows[1][5].endswith("· 2")
-    assert "retry in 2.0s" in rows[2][5] and rows[2][6] == "unplugged"
+    assert "retry in 2.0s" in rows[2][5]
+    assert rows[2][6] == "unplugged"
     dialog.refresh()
     dialog.deleteLater()
 
@@ -120,7 +124,8 @@ def test_workspace_supervision_switches_camera_after_release_and_reports():
     PuppetLiveIOMixin._supervise_devices(host)                 # noqa: SLF001
     assert tracker.calls[-2:] == [("device", 1), ("enabled", True)]
     report = PuppetLiveIOMixin.device_report(host)
-    assert report["camera"]["device"] == 1 and report["microphone"]["phase"] == "stopped"
+    assert report["camera"]["device"] == 1
+    assert report["microphone"]["phase"] == "stopped"
 
 
 def test_workspace_output_report_and_revoke():
@@ -156,7 +161,8 @@ def test_choosing_the_camera_in_use_does_not_restart_it():
     host = SimpleNamespace(_webcam=tracker, _webcam_supervisor=DeviceSupervisor())
     host._webcam_supervisor.request(True)
     PuppetLiveIOMixin.switch_camera(host, 0)
-    assert host._webcam_supervisor.pending_device is None and tracker.calls == []
+    assert host._webcam_supervisor.pending_device is None
+    assert tracker.calls == []
     PuppetLiveIOMixin.switch_camera(host, 1)                   # a real change is queued ...
     PuppetLiveIOMixin.switch_camera(host, 0)                   # ... and can be taken back
     assert host._webcam_supervisor.pending_device == 0

@@ -215,6 +215,36 @@ def test_click_sfx_enable_builds_and_configures(monkeypatch):
     assert ctl.is_enabled() is True
 
 
+class _StoringHost(_FakeHost):
+    """Reads back what was persisted, as the pet window does."""
+
+    def persist(self, **fields: object) -> None:
+        super().persist(**fields)
+        self._settings.update(fields)
+
+
+def test_click_sfx_sounds_are_saved_and_reach_a_running_player(monkeypatch):
+    player = _FakePlayer()
+    _patch_sfx(monkeypatch, player)
+    host = _StoringHost({"click_sfx_paths": {"drag": "b"}})
+    ctl = ClickSfxController(host)
+    ctl.set_sound("click", "a")
+    assert host.persisted == {"click_sfx_paths": {"drag": "b", "click": "a"}}
+    assert player.paths is None         # off: nothing is loaded
+    ctl.set_enabled(True)
+    ctl.set_sound("drag", "")
+    assert player.paths == {"click": "a"}
+    ctl.set_volume(1.7)
+    assert host.persisted["click_sfx_volume"] == pytest.approx(1.0)
+    assert player.volume == pytest.approx(1.0)
+
+
+def test_click_sfx_refuses_an_unknown_event():
+    ctl = ClickSfxController(_StoringHost())
+    with pytest.raises(ValueError, match="unknown sound event"):
+        ctl.set_sound("shout", "a")
+
+
 def test_click_sfx_disable_shuts_down(monkeypatch):
     player = _FakePlayer()
     _patch_sfx(monkeypatch, player)

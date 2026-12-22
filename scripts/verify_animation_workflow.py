@@ -65,67 +65,56 @@ def _record_take(editor, app) -> str:
     return take.name
 
 
-def check_animation_workflow(window, root: Path) -> dict:
-    from PySide6.QtWidgets import QApplication
-    from rigora.puppet.document import Clip, Composition, CompositionLayer
-    from rigora.puppet.motion_keys import keys, move_keys
-    from rigora.puppet.offline_export import CANCELLED, DONE, ExportSettings, frame_times
-
-    app = QApplication.instance()
-    editor = window.editor
-    canvas = editor.canvas()
-    session = editor.session
-    report: dict = {}
-
+def _check_takes(editor, app) -> tuple[str, dict]:
+    """Two recordings under one name are both kept. Returns the first take's name."""
     take_name = _record_take(editor, app)
-    document = session.document
-    take = next(m for m in document.motions if m.name == take_name)
+    take = next(m for m in editor.session.document.motions if m.name == take_name)
     _require(take.take and take.take["source"] == "live recording", "Take record missing")
     # Same name again: the editor asks; "Keep both" is answered in code.
-    with patch.object(type(editor), "_choose_take_conflict", lambda self, name: "rename"):
+    with patch.object(type(editor), "_choose_take_conflict", return_value="rename"):
         _record_take(editor, app)
-    names = [m.name for m in session.document.motions if m.name.startswith("verify_take")]
+    names = [m.name for m in editor.session.document.motions if m.name.startswith("verify_take")]
     _require(names == ["verify_take", "verify_take (2)"], f"Retake overwrote: {names}")
-    report["takes"] = {"names": names, "source": take.take["source"],
-                       "fps": take.take.get("fps")}
+    return take_name, {"names": names, "source": take.take["source"], "fps": take.take.get("fps")}
 
-    track = take.tracks[0]
-    before = len(keys(track))
+
+def _author_show(editor, take_name: str, wav: Path) -> dict:
+    """Trim the take, add the lip-sync motion and arrange both in a composition."""
+    from rigora.puppet.document import Clip, Composition, CompositionLayer
+    from rigora.puppet.motion_keys import keys, move_keys
+    session = editor.session
     with session.transaction("Trim take"):
         track = next(m for m in session.document.motions if m.name == take_name).tracks[0]
-        move_keys(track, [len(keys(track)) - 1], 0.0, 0.0)
+        count = len(keys(track))
+        move_keys(track, [count - 1], 0.0, 0.0)
     _require(session.can_undo, "Key edit was not recorded")
-
-    wav = _wav(root / "line.wav")
     mouth = next(p for p in session.document.parameters if p.id == "ParamMouthOpenY")
     lipsync = editor._add_lipsync_motion(wav, mouth, fps=30.0, lead=0.04,   # noqa: SLF001
                                          conflict="rename")
     _require(lipsync is not None, "Lip-sync motion was not added")
-
     composition = Composition("verify_show", 2.0, [
         CompositionLayer("body", [Clip(take_name, length=2.0, loop=True)]),
         CompositionLayer("mouth", [Clip(lipsync)], blend="override"),
     ])
     _require(editor.apply_compositions([composition]), "Composition was refused")
-    report["edits"] = {"take_keys": before, "lipsync": lipsync, "composition": "verify_show"}
+    return {"take_keys": count, "lipsync": lipsync, "composition": "verify_show"}
 
+
+def _run_exports(editor, app, lipsync: str, exports: Path) -> dict:
+    """Queue two identical PNG sequences, an MP4 and a cancelled GIF, and wait for them."""
+    from rigora.puppet.offline_export import CANCELLED, DONE, ExportSettings
+    show = {"width": 320, "height": 320, "fps": 24}
+    png = ExportSettings(**show, format="png_sequence")
+    talk = ExportSettings(width=320, height=320, fps=30, format="mp4", background=(1, 1, 1, 1))
     queue = editor.export_queue()
-    exports = root / "exports"
     jobs = {
-        "png": editor.queue_export("composition", "verify_show",
-                                   ExportSettings(width=320, height=320, fps=24,
-                                                  format="png_sequence"), exports / "show_png"),
-        "png_again": editor.queue_export("composition", "verify_show",
-                                         ExportSettings(width=320, height=320, fps=24,
-                                                        format="png_sequence"),
+        "png": editor.queue_export("composition", "verify_show", png, exports / "show_png"),
+        "png_again": editor.queue_export("composition", "verify_show", png,
                                          exports / "show_png_again"),
-        "mp4": editor.queue_export("motion", lipsync,
-                                   ExportSettings(width=320, height=320, fps=30, format="mp4",
-                                                  background=(1, 1, 1, 1)),
-                                   exports / "talk.mp4"),
+        "mp4": editor.queue_export("motion", lipsync, talk, exports / "talk.mp4"),
         "cancelled": editor.queue_export("composition", "verify_show",
-                                         ExportSettings(width=320, height=320, fps=24,
-                                                        format="gif"), exports / "never.gif"),
+                                         ExportSettings(**show, format="gif"),
+                                         exports / "never.gif"),
     }
     queue.cancel(jobs["cancelled"].id)
     deadline = time.monotonic() + 120
@@ -136,30 +125,44 @@ def check_animation_workflow(window, root: Path) -> dict:
     _require(states == {"png": DONE, "png_again": DONE, "mp4": DONE, "cancelled": CANCELLED},
              f"Export states: {states} {[j.error for j in jobs.values()]}")
     _require(not (exports / "never.gif").exists(), "Cancelled export left a file")
+    return jobs
 
-    expected_png = len(frame_times(jobs["png"].settings, 2.0))
-    frames = sorted(jobs["png"].output.iterdir())
-    again = sorted(jobs["png_again"].output.iterdir())
-    _require(len(frames) == expected_png == len(again), "PNG frame count is wrong")
-    digest = [hashlib.sha256(p.read_bytes()).hexdigest() for p in frames]
-    _require(digest == [hashlib.sha256(p.read_bytes()).hexdigest() for p in again],
-             "Two renders of the same input differ")
+
+def _check_png(job, repeat) -> dict:
     from PIL import Image
+    from rigora.puppet.offline_export import frame_times
+    expected = len(frame_times(job.settings, 2.0))
+    frames, again = sorted(job.output.iterdir()), sorted(repeat.output.iterdir())
+    _require(len(frames) == expected == len(again), "PNG frame count is wrong")
+    digests = [[hashlib.sha256(p.read_bytes()).hexdigest() for p in run]
+               for run in (frames, again)]
+    _require(digests[0] == digests[1], "Two renders of the same input differ")
     alpha = np.asarray(Image.open(frames[len(frames) // 2]))[..., 3]
     _require(alpha.min() == 0 and alpha.max() == 255, "PNG frames lost transparency")
+    return {"frames": len(frames), "expected": expected, "identical_rerun": True,
+            "alpha_range": [int(alpha.min()), int(alpha.max())]}
 
-    talk = next(m for m in session.document.motions if m.name == lipsync)
-    expected_mp4 = len(frame_times(jobs["mp4"].settings, talk.duration))
-    probe = _probe(jobs["mp4"].output)
+
+def _check_mp4(job, duration: float) -> dict:
+    from rigora.puppet.offline_export import frame_times
+    expected = len(frame_times(job.settings, duration))
+    probe = _probe(job.output)
     _require(probe["audio"], "MP4 has no sound stream")
-    _require(abs(probe["frames"] - expected_mp4) <= 1, f"MP4 frames {probe} vs {expected_mp4}")
-    _require(abs(probe["seconds"] - talk.duration) <= 0.1, f"MP4 length {probe}")
-    report["exports"] = {
-        "png": {"frames": len(frames), "expected": expected_png, "identical_rerun": True,
-                "alpha_range": [int(alpha.min()), int(alpha.max())]},
-        "mp4": {**probe, "expected_frames": expected_mp4,
-                "expected_seconds": round(talk.duration, 3)},
-        "cancelled_left_no_file": True,
-    }
-    canvas.reset_parameters()
-    return report
+    _require(abs(probe["frames"] - expected) <= 1, f"MP4 frames {probe} vs {expected}")
+    _require(abs(probe["seconds"] - duration) <= 0.1, f"MP4 length {probe}")
+    return {**probe, "expected_frames": expected, "expected_seconds": round(duration, 3)}
+
+
+def check_animation_workflow(window, root: Path) -> dict:
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    editor = window.editor
+    take_name, takes = _check_takes(editor, app)
+    edits = _author_show(editor, take_name, _wav(root / "line.wav"))
+    jobs = _run_exports(editor, app, edits["lipsync"], root / "exports")
+    talk = next(m for m in editor.session.document.motions if m.name == edits["lipsync"])
+    exports = {"png": _check_png(jobs["png"], jobs["png_again"]),
+               "mp4": _check_mp4(jobs["mp4"], talk.duration),
+               "cancelled_left_no_file": True}
+    editor.canvas().reset_parameters()
+    return {"takes": takes, "edits": edits, "exports": exports}

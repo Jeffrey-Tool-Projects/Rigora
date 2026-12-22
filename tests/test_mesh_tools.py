@@ -56,7 +56,8 @@ def test_box_and_adjacency_selection():
 def test_translate_and_mirror_skip_locked_vertices():
     d = grid()
     assert translate_vertices(d, {0, 1}, 2.0, 3.0, locked={1}) == [0]
-    assert d.vertices[0] == (2.0, 3.0) and d.vertices[1] == (10.0, 0.0)
+    assert d.vertices[0] == (2.0, 3.0)
+    assert d.vertices[1] == (10.0, 0.0)
     assert mirror_vertices(d, {2}, axis_x=10.0) == [2]
     assert d.vertices[2] == (0.0, 0.0)
 
@@ -117,9 +118,12 @@ def test_topology_preview_then_delete_keeps_data_aligned():
     d.vertex_morphs = [{"parameter": "P", "delta_at_min": [(i, 0) for i in range(9)],
                         "delta_at_max": [(0, i) for i in range(9)]}]
     impact = topology_impact(d, {4})
-    assert impact.removed_triangles == 6 and impact.remaining_triangles == 2
-    assert impact.weight_bones == ("b",) and impact.morph_parameters == ("P",)
-    assert impact.blocked == () and impact.mismatched == ()
+    assert impact.removed_triangles == 6
+    assert impact.remaining_triangles == 2
+    assert impact.weight_bones == ("b",)
+    assert impact.morph_parameters == ("P",)
+    assert impact.blocked == ()
+    assert impact.mismatched == ()
     assert len(d.vertices) == 9                       # preview changes nothing
     delete_vertices(d, {4})
     assert len(d.vertices) == len(d.uvs) == 8
@@ -176,7 +180,8 @@ def test_canvas_gestures_select_box_and_drag_selection_with_locks():
     canvas.update_mesh_edit_drag(5, 5)
     canvas.end_mesh_edit_drag()
     d = doc.drawables[0]
-    assert d.vertices[0] == (5.0, 5.0) and d.vertices[3] == (5.0, 15.0)
+    assert d.vertices[0] == (5.0, 5.0)
+    assert d.vertices[3] == (5.0, 15.0)
     assert d.vertices[1] == (10.0, 0.0)                       # locked
     assert canvas.edits == ["Edit mesh"]
     canvas.begin_mesh_edit_at(20, 20, additive=True)
@@ -185,7 +190,8 @@ def test_canvas_gestures_select_box_and_drag_selection_with_locks():
     canvas.set_weight_view("b")
     d.bone_weights = {"b": [1.0] * 9}
     colours = [p[2] for p in canvas.mesh_overlay_points()]
-    assert colours.count((1.0, 0.2, 0.2, 1.0)) == 1 and (0.2, 0.9, 1.0, 1.0) in colours
+    assert colours.count((1.0, 0.2, 0.2, 1.0)) == 1
+    assert (0.2, 0.9, 1.0, 1.0) in colours
     d.vertices = d.vertices[:2]
     canvas._prune_mesh_tool_state()   # noqa: SLF001
     assert canvas.vertex_selection() == ("g", {0, 1})

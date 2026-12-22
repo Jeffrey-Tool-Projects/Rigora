@@ -33,7 +33,9 @@ def face() -> PuppetDocument:
 
 def test_every_template_states_requirements_and_parameters():
     for template in TEMPLATES.values():
-        assert template.requirements and template.parameters and template.roles
+        assert template.requirements
+        assert template.parameters
+        assert template.roles
         assert template.to_dict()["id"] == template.id
 
 
@@ -42,7 +44,8 @@ def test_checks_report_missing_roles_before_any_change():
     problems, _ = check_template(doc, "eye_blink", {"left_open": ["eyeL1"]})
     assert problems == ["left eye needs both the open and the closed layer"]
     problems, _ = check_template(doc, "mouth_shapes", {"closed": ["ghost"]})
-    assert "closed: no drawable ghost" in problems and any("open needs" in p for p in problems)
+    assert "closed: no drawable ghost" in problems
+    assert any("open needs" in p for p in problems)
     problems, _ = check_template(doc, "eye_blink", {"left_open": ["eyeL1"],
                                                     "left_closed": ["eyeL1"]})
     assert any("used for both" in p for p in problems)
@@ -82,7 +85,8 @@ def test_head_turn_and_sway_move_geometry_and_round_trip():
     turned = compose_all_drawables(doc, {"ParamAngleX": 30.0, "ParamAngleZ": 0.0})
     head_shift = turned["face_base"][:, 0].mean() - rest["face_base"][:, 0].mean()
     eye_shift = turned["eyeL1"][:, 0].mean() - rest["eyeL1"][:, 0].mean()
-    assert head_shift > 0 and eye_shift > head_shift          # features lead: parallax
+    assert head_shift > 0          # features lead: parallax
+    assert eye_shift > head_shift
     tilted = compose_all_drawables(doc, {"ParamAngleX": 0.0, "ParamAngleZ": 1.0})
     assert not np.allclose(tilted["eyeL1"], rest["eyeL1"])
     swayed = compose_all_drawables(doc, {"ParamSway": 1.0, "ParamAngleX": 0.0})

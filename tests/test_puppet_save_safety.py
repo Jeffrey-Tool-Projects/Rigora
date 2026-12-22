@@ -99,11 +99,13 @@ def test_a_wrong_type_is_reported_instead_of_crashing_the_checker(tmp_path, memb
     with pytest.raises(PuppetFormatError):
         load_puppet(broken)
     report = check_puppet_file(broken)
-    assert not report["valid"] and report["load_error"]
+    assert not report["valid"]
+    assert report["load_error"]
 
 
 def test_exclusive_minimum_is_checked():
     from rigora.puppet.schema_check import validate
     schema = {"type": "number", "exclusiveMinimum": 0}
     assert validate(0.1, schema) == []
-    assert validate(0, schema) and validate(-3, schema)
+    assert validate(0, schema)
+    assert validate(-3, schema)

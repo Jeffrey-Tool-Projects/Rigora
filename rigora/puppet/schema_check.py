@@ -10,6 +10,7 @@ Other keywords are ignored. Every error names the JSON path it was found at.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -79,7 +80,8 @@ def _check_range(number: float, schema: dict, path: str) -> list[str]:
     errors = []
     if "minimum" in schema and number < schema["minimum"]:
         errors.append(f"{path}: {number} is below the minimum {schema['minimum']}")
-    if "exclusiveMinimum" in schema and not number > schema["exclusiveMinimum"]:
+    if "exclusiveMinimum" in schema and (math.isnan(number)
+                                         or number <= schema["exclusiveMinimum"]):
         errors.append(f"{path}: {number} must be above {schema['exclusiveMinimum']}")
     if "maximum" in schema and number > schema["maximum"]:
         errors.append(f"{path}: {number} is above the maximum {schema['maximum']}")

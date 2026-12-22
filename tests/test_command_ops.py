@@ -72,12 +72,16 @@ def test_every_command_has_a_schema_and_a_handler():
 def test_psd_commands_preview_and_import(tmp_path):
     psd = _psd(tmp_path / "art.psd")
     code, out, err = run_cli("psd-preview", str(psd))
-    assert code == 0 and json.loads(out)["drawable_count"] == 2 and err == ""
+    assert code == 0
+    assert json.loads(out)["drawable_count"] == 2
+    assert err == ""
     target = tmp_path / "out.puppet"
     code, out, _ = run_cli("puppet-from-psd", str(psd), "--destination", str(target))
-    assert code == 0 and json.loads(out)["differences"][0]["code"] == "layer_mask_ignored"
+    assert code == 0
+    assert json.loads(out)["differences"][0]["code"] == "layer_mask_ignored"
     code, out, err = run_cli("puppet-from-psd", str(psd), "--destination", str(target), "--json")
-    assert code == 3 and json.loads(out) == {"error": {
+    assert code == 3
+    assert json.loads(out) == {"error": {
         "code": "output_exists",
         "message": f"{target} exists; pass overwrite to replace it"}}
     assert err.startswith("output_exists:")
@@ -87,11 +91,13 @@ def test_psd_commands_preview_and_import(tmp_path):
 
 def test_doctor_update_compress_and_bake(rig, tmp_path):
     code, out, _ = run_cli("rig-doctor", str(rig))
-    assert code == 0 and "findings" in json.loads(out)
+    assert code == 0
+    assert "findings" in json.loads(out)
     fixed = tmp_path / "fixed.puppet"
     code, out, _ = run_cli("rig-doctor", str(rig), "--fixes", '["safe"]',
                            "--destination", str(fixed))
-    assert code == 0 and fixed.exists()
+    assert code == 0
+    assert fixed.exists()
     new_psd = _psd(tmp_path / "v2.psd", rgb=(0, 200, 0))
     code, out, _ = run_cli("update-art", str(rig), "--psd", str(new_psd))
     plan = json.loads(out)["plan"]
@@ -103,24 +109,29 @@ def test_doctor_update_compress_and_bake(rig, tmp_path):
     code, out, _ = run_cli("motion-compress", str(rig), "--motion", "wiggle", "--destination",
                            str(small), "--tolerance", "25")
     report = json.loads(out)
-    assert code == 0 and report["keys_after"] < report["keys_before"]
+    assert code == 0
+    assert report["keys_after"] < report["keys_before"]
     baked = tmp_path / "baked.puppet"
     code, out, _ = run_cli("bake-composition", str(rig), "--composition", "show",
                            "--destination", str(baked), "--fps", "20")
-    assert code == 0 and "show (baked)" in [m.name for m in load_puppet(baked).motions]
+    assert code == 0
+    assert "show (baked)" in [m.name for m in load_puppet(baked).motions]
     code, out, _ = run_cli("bake-composition", str(rig), "--composition", "nope",
                            "--destination", str(tmp_path / "x.puppet"), "--json")
-    assert code == 1 and json.loads(out)["error"]["code"] == "not_found"
+    assert code == 1
+    assert json.loads(out)["error"]["code"] == "not_found"
 
 
 def test_rendering_reports_missing_capability_headless(rig, tmp_path, monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     code, out, _ = run_cli("export-animation", str(rig), "--destination", str(tmp_path / "f"),
                            "--motion", "wiggle", "--json")
-    assert code == 4 and json.loads(out)["error"]["code"] == "capability_missing"
+    assert code == 4
+    assert json.loads(out)["error"]["code"] == "capability_missing"
     code, out, _ = run_cli("export-animation", str(rig), "--destination", str(tmp_path / "f"),
                            "--json")
-    assert code == 1 and "exactly one" in json.loads(out)["error"]["message"]
+    assert code == 1
+    assert "exactly one" in json.loads(out)["error"]["message"]
 
 
 def test_stdout_is_only_the_result_in_a_subprocess(tmp_path):
@@ -132,7 +143,8 @@ def test_stdout_is_only_the_result_in_a_subprocess(tmp_path):
     json.loads(done.stdout)
     usage = subprocess.run([sys.executable, "-m", "rigora.cli", "psd-preview"],
                            capture_output=True, text=True, cwd=ROOT, check=False)
-    assert usage.returncode == 2 and usage.stdout == ""
+    assert usage.returncode == 2
+    assert usage.stdout == ""
 
 
 def test_mcp_reports_structured_errors(rig):
@@ -140,7 +152,8 @@ def test_mcp_reports_structured_errors(rig):
         "name": "motion_compress", "arguments": {"path": str(rig), "motion": "x",
                                                   "destination": str(rig)}}})
     result = response["result"]
-    assert result["isError"] and result["structuredContent"]["error"]["code"] == "output_exists"
+    assert result["isError"]
+    assert result["structuredContent"]["error"]["code"] == "output_exists"
 
 
 def test_cli_arguments_translate_mcp_arguments():
@@ -212,7 +225,8 @@ def test_png_import_keeps_an_existing_file(tmp_path, capsys):
         "arguments": {"source": str(source), "destination": str(target)}}})
     assert reply["result"]["structuredContent"]["error"]["code"] == "output_exists"
     assert target.read_bytes() == b"precious"
-    assert cli.main([*argv, "--overwrite"]) == 0 and target.read_bytes() != b"precious"
+    assert cli.main([*argv, "--overwrite"]) == 0
+    assert target.read_bytes() != b"precious"
 
 
 @pytest.mark.parametrize("extra", [["--fixes", "5"], ["--fixes", '"safe"']])
@@ -236,11 +250,13 @@ def test_jobs_run_report_and_are_idempotent(rig, tmp_path, monkeypatch):
     again = manager.start("rig_doctor", {"path": str(rig)}, request_id="r1")
     assert first["job_id"] == again["job_id"]
     result = manager.wait(first["job_id"], timeout=60)
-    assert result["state"] == "done" and "findings" in result["result"]
+    assert result["state"] == "done"
+    assert "findings" in result["result"]
     failed = manager.start("motion_compress", {"path": str(rig), "motion": "wiggle",
                                                "destination": str(rig)})
     result = manager.wait(failed["job_id"], timeout=60)
-    assert result["state"] == "failed" and result["error"]["code"] == "output_exists"
+    assert result["state"] == "failed"
+    assert result["error"]["code"] == "output_exists"
     from rigora.command_jobs import Job
     manager.jobs["quick"] = Job("quick", "rig_doctor", None)
     with pytest.raises(ValueError, match="too quickly"):
@@ -265,9 +281,11 @@ def test_job_tools_over_mcp(rig, monkeypatch):
     from rigora import mcp_server
     mcp_server._job_manager().wait(started["job_id"], timeout=60)   # noqa: SLF001
     finished = call("job_result", {"job_id": started["job_id"]})["structuredContent"]
-    assert finished["state"] == "failed" and finished["error"]["code"] == "invalid_input"
+    assert finished["state"] == "failed"
+    assert finished["error"]["code"] == "invalid_input"
     bad = call("job_start", {"command": "rig_doctor", "arguments": {"nope": 1}})
-    assert bad["isError"] and bad["structuredContent"]["error"]["code"] == "invalid_input"
+    assert bad["isError"]
+    assert bad["structuredContent"]["error"]["code"] == "invalid_input"
 
 
 def test_error_codes_map_to_exit_statuses():

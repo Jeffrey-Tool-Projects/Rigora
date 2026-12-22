@@ -100,7 +100,8 @@ def test_enabled_hotkeys_listen_again_after_a_restart(qapp, monkeypatch):
     pet_settings.update(hotkeys_enabled=True, hotkeys={"speak_now": "ctrl+alt+9"})
     window = PetWindow()
     try:
-        assert len(started) == 1 and started[0]["speak_now"] == "ctrl+alt+9"
+        assert len(started) == 1
+        assert started[0]["speak_now"] == "ctrl+alt+9"
     finally:
         window.shutdown()
         window.deleteLater()
@@ -154,7 +155,8 @@ def test_a_drag_ends_as_a_landing_not_as_a_click(gesture):
     hand._on_press(_mouse(host, 150, 150))
     hand._on_move(_mouse(host, 250, 180))
     hand._on_release(_mouse(host, 250, 180))
-    assert host.at == QPoint(200, 130) and host.saved == [{"at": QPoint(200, 130)}]
+    assert host.at == QPoint(200, 130)
+    assert host.saved == [{"at": QPoint(200, 130)}]
     assert host.log == [("motion", "Drag"), ("moved", (200, 130)), ("motion", "Land")]
 
 
@@ -163,7 +165,8 @@ def test_a_click_with_a_shaky_hand_does_not_move_the_pet(gesture):
     hand._on_press(_mouse(host, 150, 150))
     hand._on_move(_mouse(host, 152, 151))
     hand._on_release(_mouse(host, 152, 151))
-    assert host.at == QPoint(100, 100) and host.saved == []
+    assert host.at == QPoint(100, 100)
+    assert host.saved == []
     assert host.log == [("click", "")]
 
 
@@ -172,7 +175,8 @@ def test_a_drag_whose_release_was_missed_ends_with_the_next_move(gesture):
     hand._on_press(_mouse(host, 150, 150))
     hand._on_move(_mouse(host, 200, 150))
     hand._on_move(_mouse(host, 900, 900, buttons=Qt.MouseButton.NoButton))
-    assert not hand.dragging and host.at == QPoint(150, 100)
+    assert not hand.dragging
+    assert host.at == QPoint(150, 100)
     assert host.saved == [{"at": QPoint(150, 100)}]
 
 
@@ -234,13 +238,15 @@ def test_the_saved_place_includes_the_spot_on_the_work_area():
 def test_a_pet_that_was_never_shown_animates_nothing(pet):
     pet.load_document(PuppetDocument(parameters=[Parameter("ParamAngleX", -1, 1, 0)]))
     timers = pet._driver_timers()
-    assert timers and not any(timer.isActive() for timer in timers)
+    assert timers
+    assert not any(timer.isActive() for timer in timers)
     pet.set_mouse_gaze_enabled(True)            # switched on while hidden: waits too
     gaze = pet._mouse_gaze._timer
     assert not gaze.isActive()
     pet.set_auto_blink_enabled(False)
     pet._resume_hidden_drivers()
-    assert gaze.isActive() and pet._idle_driver._timer.isActive()
+    assert gaze.isActive()
+    assert pet._idle_driver._timer.isActive()
     assert not pet._input_engine._blink_timer.isActive()        # switched off while hidden
 
 
@@ -250,7 +256,8 @@ def test_a_new_scripts_start_rule_waits_until_the_pet_is_visible(pet, tmp_path, 
         {"id": "hi", "on": "start", "do": [{"say": "Hi"}]}]}}), encoding="utf-8")
     fired = []
     monkeypatch.setattr(pet, "fire_behavior", fired.append)
-    assert pet.load_script_file(path) and fired == []
+    assert pet.load_script_file(path)
+    assert fired == []
     monkeypatch.setattr(pet, "isVisible", lambda: True)
     pet._run_start_rule()
     pet._run_start_rule()
@@ -271,7 +278,8 @@ def test_dropping_a_broken_rig_says_so(pet, tmp_path, monkeypatch):
     monkeypatch.setattr(pet, "fire_behavior", events.append)
     pet.hit_triggered.connect(events.append)
     pet.handle_dropped_paths([broken])
-    assert "broken.puppet" in said[0] and events == []
+    assert "broken.puppet" in said[0]
+    assert events == []
 
 
 # ---- behaviour rules -------------------------------------------------------------
@@ -350,7 +358,8 @@ def test_a_character_without_its_rig_or_a_bad_file_is_reported(qapp, tmp_path):
     manager = CompanionManager(show=False)
     failed = []
     manager.rig_failed.connect(lambda *args: failed.append(args))
-    assert not manager.change_script(pet_id, bad) and not manager.change_rig(pet_id, bad)
+    assert not manager.change_script(pet_id, bad)
+    assert not manager.change_rig(pet_id, bad)
     assert pet_settings.load(pet_id)["script_path"] == ""
     manager.start(pet_id)
     manager.shutdown()

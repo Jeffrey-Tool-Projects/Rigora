@@ -56,7 +56,8 @@ def test_upsert_and_remove_keep_document_consistent():
     upsert_rig(d, "hair", input_param="ParamAngleX", output_param="ParamHair",
                chain=[{"mass": 2, "damping": 0.5, "spring": 3}])
     assert d.physics_rigs[0].chain == [PhysicsParticle(2.0, 0.5, 3.0)]
-    assert remove_rig(d, "tail") and not remove_rig(d, "tail")
+    assert remove_rig(d, "tail")
+    assert not remove_rig(d, "tail")
     reopened = from_zip_bytes(to_zip_bytes(d))
     assert reopened.physics_rigs[0].chain == d.physics_rigs[0].chain
 
@@ -90,7 +91,8 @@ def test_assessment_reports_needs_without_changing_behaviour():
     calm_doc = doc()
     calm_doc.parameters[0] = Parameter("ParamAngleX", -1, 1, 0)
     calm = assess_limits(calm_doc, "hair")
-    assert calm.needs == () and calm.settle_seconds is not None
+    assert calm.needs == ()
+    assert calm.settle_seconds is not None
     assert "output_clipped" in assess_limits(d, "hair").needs   # ±30 px saturates the tip
     loose = doc()
     loose.parameters[0] = Parameter("ParamAngleX", -3000, 3000, 0)
@@ -121,11 +123,13 @@ def test_dialog_edits_a_working_copy(qapp, tmp_path):
     assert "number" in dialog.message.text()
     dialog.table.setItem(0, 0, QTableWidgetItem("1"))
     dialog.particle_count.setValue(5)
-    assert dialog.store_current() and len(dialog.result_rigs()[0].chain) == 5
+    assert dialog.store_current()
+    assert len(dialog.result_rigs()[0].chain) == 5
     assert dialog.save_preset_as("five")
     assert "five" in dialog.presets.names()
     result = dialog.assess_current()
-    assert result is not None and "clipped" in dialog.message.text()
+    assert result is not None
+    assert "clipped" in dialog.message.text()
     dialog._new_chain()   # noqa: SLF001
     assert [r.output_param for r in dialog.result_rigs()] == ["ParamHair", "ParamAngleX"]
     parent.deleteLater()

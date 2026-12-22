@@ -19,6 +19,8 @@ from uuid import uuid4
 from rigora.puppet.document import PuppetDocument
 from rigora.puppet.document_io import save_puppet
 
+EDIT_LABEL = "Edit document"
+"""The history label of an edit nobody named."""
 _CACHE_PREFIX = "_np_"
 _SCALARS = frozenset({int, float, str, bytes, bool, type(None)})
 
@@ -290,7 +292,7 @@ class DocumentSession:
     def undo(self) -> bool:
         if self._transaction_depth:
             raise RuntimeError("Finish the active gesture before undo")
-        self.checkpoint("Edit document")
+        self.checkpoint(EDIT_LABEL)
         if not self._undo:
             return False
         self._redo.append(self._snapshot())
@@ -302,7 +304,7 @@ class DocumentSession:
     def redo(self) -> bool:
         if self._transaction_depth:
             raise RuntimeError("Finish the active gesture before redo")
-        self.checkpoint("Edit document")
+        self.checkpoint(EDIT_LABEL)
         if not self._redo:
             return False
         self._undo.append(self._snapshot())
@@ -319,7 +321,7 @@ class DocumentSession:
         previous_current = self._current
         self._transaction_depth += 1
         try:
-            yield self.document
+            yield self.document   # NOSONAR - the checkpoint below is for a finished edit only
         except BaseException:
             self._restore(before)
             self._current = previous_current
@@ -332,7 +334,7 @@ class DocumentSession:
         destination = Path(path).resolve() if path is not None else self.path
         if self.document is None or destination is None:
             raise ValueError("Choose a destination for the document")
-        self.checkpoint("Edit document")
+        self.checkpoint(EDIT_LABEL)
         save_puppet(self.document, destination)
         self.mark_saved(destination)
 

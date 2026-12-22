@@ -7,6 +7,7 @@ that surface; the bishop sleeves and the shoes start from the CC0 clothes.
 from __future__ import annotations
 
 import math
+from collections import Counter
 
 import numpy as np
 
@@ -43,29 +44,37 @@ def ink_edge(name: str, outline, depth, colour: str, width: float):
                 flat(f"{INK}{name}", colour), segments=8, cap=False)
 
 
-def ink_borders(obj, colour: str, width: float, rows: tuple[float, float]) -> list:
-    """Ink lines along the open edges of *obj* (hems, cuffs) between two canvas heights."""
-    edges: dict[tuple[int, int], int] = {}
-    for polygon in obj.data.polygons:
-        for a, b in polygon.edge_keys:
-            edges[(a, b)] = edges.get((a, b), 0) + 1
+def _open_edges(mesh) -> dict[int, list[int]]:
+    """The neighbours of every vertex along edges that belong to one face only."""
+    edges = Counter(edge for polygon in mesh.polygons for edge in polygon.edge_keys)
     links: dict[int, list[int]] = {}
     for (a, b), count in edges.items():
         if count == 1:
             links.setdefault(a, []).append(b)
             links.setdefault(b, []).append(a)
+    return links
+
+
+def _take_chain(links: dict[int, list[int]]) -> list[int]:
+    """Follow one line of open edges to its end, removing it from *links*."""
+    chain = [next(iter(links))]
+    while links.get(chain[-1]):
+        here = chain[-1]
+        after = links[here].pop()
+        links[after].remove(here)
+        chain.append(after)
+    for vertex in chain:
+        if not links.get(vertex, [1]):
+            links.pop(vertex)
+    return chain
+
+
+def ink_borders(obj, colour: str, width: float, rows: tuple[float, float]) -> list:
+    """Ink lines along the open edges of *obj* (hems, cuffs) between two canvas heights."""
+    links = _open_edges(obj.data)
     out = []
     while links:
-        chain_ = [next(iter(links))]
-        while links.get(chain_[-1]):
-            here = chain_[-1]
-            after = links[here].pop()
-            links[after].remove(here)
-            chain_.append(after)
-        for vertex in chain_:
-            if not links.get(vertex, [1]):
-                links.pop(vertex)
-        path = [to_px(obj.matrix_world @ obj.data.vertices[i].co) for i in chain_]
+        path = [to_px(obj.matrix_world @ obj.data.vertices[i].co) for i in _take_chain(links)]
         height = sum(p[1] for p in path) / len(path)
         if len(path) > 3 and rows[0] < height < rows[1]:
             name = f"{INK}{obj.name}_{len(out)}"

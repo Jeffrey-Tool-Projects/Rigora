@@ -80,7 +80,8 @@ def test_dialog_shows_each_change_with_its_default(qapp, tmp_path):
     assert [table.item(r, 0).text() for r in range(table.rowCount())] == ["body", "arm", "—"]
     assert table.item(0, 3).text() == "7×8 @ 1, 1"
     combo = table.cellWidget(0, 6)
-    assert isinstance(combo, QComboBox) and combo.currentData() == "update"
+    assert isinstance(combo, QComboBox)
+    assert combo.currentData() == "update"
     dialog.set_action("arm", "skip")
     assert dialog.actions() == {"body": "update", "arm": "skip", "+eye": "add"}
     assert "1 new" in dialog.findChild(QLabel, "art_update_summary").text()

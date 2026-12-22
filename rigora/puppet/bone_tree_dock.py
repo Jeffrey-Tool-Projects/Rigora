@@ -292,8 +292,7 @@ class BoneTreeDock(QDockWidget):
         """Matches of the search plus their ancestors, minus hidden rows."""
         matches = set(search_deformers(document, self._search.text()))
         if self._search.text().strip():
-            for deformer_id in list(matches):
-                matches.update(ancestors(document, deformer_id))
+            matches |= {parent for match in matches for parent in ancestors(document, match)}
         if not self._show_hidden.isChecked():
             matches -= self._hidden
         return matches

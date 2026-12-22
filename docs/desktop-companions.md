@@ -18,10 +18,14 @@ change its size or hide it. Click it to make it react. You can also drop another
 | Page | Settings |
 | --- | --- |
 | **Window** | Size, opacity, edge snapping, click-through, locked position, staying behind other windows, hiding during full-screen apps, and showing at launch |
-| **Live drivers** | Breathing, idle motions, blinking, following the mouse, microphone and webcam |
+| **Live drivers** | Breathing, idle motions, blinking, following the mouse, the idle minigame, microphone, music rhythm and webcam |
+| **Sounds** | A sound for a click, for picking the character up and putting it down, and for notifications |
 | **Pet script** | The lines and rules the character uses |
 | **Global hotkeys** | Four shortcuts that work in any program |
-| **Characters** | Several characters and layouts |
+| **Characters** | Several characters, layouts and local LLM dialogue |
+
+The first five pages set up the main character. **Copy settings from…** on the
+**Characters** page passes its look, drivers, script and sounds on to another one.
 
 With click-through on, the mouse no longer reaches the character. Turn it off again
 from the tray icon, the **Window** page or its hotkey.
@@ -137,38 +141,40 @@ not loaded.
 line, with `tick` to let time pass. It shows which rule ran, which were skipped and
 why, and the state afterwards. A preview says and plays nothing on the desktop.
 
-## Extras without a switch
-{: #extras-without-a-switch }
+## Music, sounds and idle play
+{: #music-sounds-and-idle-play }
 
-Local LLM dialogue, music rhythm, click sounds and the idle minigame have no switch
-in the standalone application yet. Applications that embed Rigora can turn them on.
-To use them in Rigora itself, close it and edit `settings.json` in the
-[data directory](reference.md#settings):
+**Music rhythm** on the **Live drivers** page makes the character sway to what the
+computer plays, and rules can react to the `beat` event. It needs the `lipsync` extra
+and a WASAPI loopback device on Windows. If either is missing, the switch turns
+itself off again and the line at the bottom says why.
 
-```json
-{
-  "desktop_pet": {
-    "llm_enabled": true,
-    "llm_model": "llama3.2:1b",
-    "click_sfx_enabled": true,
-    "click_sfx_paths": {"click": "C:/Sounds/pop.wav"},
-    "drivers": {"music_rhythm": true, "idle_minigame": true}
-  }
-}
-```
+**Idle minigame** gives the character something to do when nobody clicks it. After 15
+seconds it looks around as if following something, unless **Mouse gaze** is on. After
+one minute it plays a motion from the rig's `Yawn` group and after five minutes one
+from its `Sleep` group, if the rig has them.
 
-Add these keys to the `desktop_pet` section that is already there and keep the rest.
-The section belongs to the main character; others can take the settings over with
-**Copy settings from…**. Music rhythm listens to what the computer plays; it needs the
-`lipsync` extra and a WASAPI loopback device on Windows.
+On the **Sounds** page, turn on **Play sounds** and choose a WAV file for each moment
+that should make one. The rest stay silent. **Notification** is for plug-ins that let
+the character announce something.
 
-### Local LLM dialogue
+## Local LLM dialogue
+{: #local-llm-dialogue }
 
-With `llm_enabled` on, a click can also ask a language model for a fresh line. Rigora
-talks to [Ollama](https://ollama.com) at `http://localhost:11434`, or to the server in
-`llm_base_url`; a remote server must use HTTPS. Install the server and the model
-yourself. The **Characters** page shows the connection and has **Check connection**,
-**Cancel reply** and **Clear history**.
+A click can also ask a language model for a fresh line. Rigora talks to
+[Ollama](https://ollama.com) or a server with the same interface; install the server
+and a model yourself.
+
+1. On the **Characters** page, select a character.
+2. Check **Server** and **Model**. Leave a field empty for its default. A server on
+   another computer must use HTTPS.
+3. Turn on **Ask a local model for a fresh line on a click**. **Speech bubble on
+   click** on the **Window** page must be on too.
+4. While the character is running, **Check connection** shows whether the server
+   answers and has the model.
+
+The character first says a line from its script, and the reply replaces it when it
+arrives. **Cancel reply** drops a reply that is still on its way.
 
 - A reply can only speak and play up to two of the character's own motions or
   expressions. It is cut to 200 characters, and nothing in it runs as a command.

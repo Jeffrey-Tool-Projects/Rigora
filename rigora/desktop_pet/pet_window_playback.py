@@ -73,7 +73,7 @@ class PetPlaybackMixin:
 
     # ---- file drag-drop -------------------------------------------
 
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:   # noqa: N802 - Qt override
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:   # noqa: N802  # NOSONAR - Qt override
         """Accept drops that carry file URLs. Anything else (text,
         in-app drags) is ignored so we don't intercept random
         events from elsewhere in the app."""
@@ -82,7 +82,7 @@ class PetPlaybackMixin:
         else:
             event.ignore()
 
-    def dropEvent(self, event: QDropEvent) -> None:   # noqa: N802 - Qt override
+    def dropEvent(self, event: QDropEvent) -> None:   # noqa: N802  # NOSONAR - Qt override
         """Thin glue over :meth:`handle_dropped_paths` — Qt's drop
         event class is awkward to construct in tests, so all the
         real dispatch logic sits in the path-based helper that

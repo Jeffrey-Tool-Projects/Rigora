@@ -63,86 +63,95 @@ def _contents(document) -> dict[str, bytes]:
         return {name: archive.read(name) for name in archive.namelist()}
 
 
-def check_rig_workflow(window, root: Path) -> dict:
+def _require(value, message: str) -> None:
+    if not value:
+        raise RuntimeError(message)
+
+
+def _discarding():
+    """Answer the unsaved-changes question with "Discard"."""
     from PySide6.QtWidgets import QMessageBox
+    return patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard)
+
+
+def _import_layers(editor, psd: Path) -> None:
     from rigora.puppet import workspace_import
-    from rigora.puppet.document import Expression, ExpressionParam
-    from rigora.puppet.document_io import load_puppet
-    from rigora.puppet.rig_doctor import diagnose
-    from rigora.puppet.rig_quality import check_poses, pose_samples
-
-    def require(value, message):
-        if not value:
-            raise RuntimeError(message)
-
-    fx = _fixtures()
-    editor = window.editor
-    canvas = editor.canvas()
-    session = editor.session
-    psd = root / "rig-v1.psd"
-    _write_rig_psd(fx, psd)
-    report: dict = {}
-
-    with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard), \
+    with _discarding(), \
             patch.object(workspace_import.QFileDialog, "getOpenFileName",
                          return_value=(str(psd), "")), \
-            patch.object(type(editor), "_exec_preview_dialog", lambda self, dialog: True):
-        editor._import_psd_via_dialog()
-    require(len(canvas.document().drawables) == 10, "Layered import failed")
+            patch.object(type(editor), "_exec_preview_dialog", return_value=True):
+        editor._import_psd_via_dialog()   # noqa: SLF001
+    _require(len(editor.canvas().document().drawables) == 10, "Layered import failed")
 
-    # Hand edit: move one body vertex through the canvas gesture, then undo / redo.
+
+def _edit_mesh_by_hand(editor) -> None:
+    """Move one body vertex through the canvas gesture."""
+    canvas, session = editor.canvas(), editor.session
     canvas.set_mesh_edit_enabled(True)
-    body = canvas.document().drawable("body")
-    x, y = body.vertices[0]
-    require(canvas.begin_mesh_edit_at(x, y), "Could not grab a body vertex")
+    x, y = canvas.document().drawable("body").vertices[0]
+    _require(canvas.begin_mesh_edit_at(x, y), "Could not grab a body vertex")
     canvas.update_mesh_edit_drag(x - 3, y - 2)
     canvas.end_mesh_edit_drag()
-    require(session.can_undo and session.document.drawable("body").vertices[0] == (x - 3, y - 2),
-            "Mesh gesture was not recorded")
+    _require(session.can_undo and session.document.drawable("body").vertices[0] == (x - 3, y - 2),
+             "Mesh gesture was not recorded")
     canvas.set_mesh_edit_enabled(False)
 
-    templates = {
-        "eye_blink": {"left_open": ["eye_open_l"], "left_closed": ["eye_closed_l"],
-                      "right_open": ["eye_open_r"], "right_closed": ["eye_closed_r"]},
-        "mouth_shapes": {"closed": ["mouth_closed"], "open": ["mouth_open"]},
-        "head_turn": {"head": ["face_base", "hair_main"],
-                      "features": ["eye_open_l", "eye_closed_l", "eye_open_r",
-                                   "eye_closed_r", "mouth_closed", "mouth_open"]},
-        "sway": {"parts": ["ribbon"]},
-    }
-    for template_id, mapping in templates.items():
-        require(editor.apply_part_template(template_id, mapping) is not None,
-                f"Template {template_id} failed")
+
+_TEMPLATES = {
+    "eye_blink": {"left_open": ["eye_open_l"], "left_closed": ["eye_closed_l"],
+                  "right_open": ["eye_open_r"], "right_closed": ["eye_closed_r"]},
+    "mouth_shapes": {"closed": ["mouth_closed"], "open": ["mouth_open"]},
+    "head_turn": {"head": ["face_base", "hair_main"],
+                  "features": ["eye_open_l", "eye_closed_l", "eye_open_r",
+                               "eye_closed_r", "mouth_closed", "mouth_open"]},
+    "sway": {"parts": ["ribbon"]},
+}
+
+
+def _author_rig(editor) -> dict:
+    """Part templates, an expression, a physics edit and the rig doctor's fixes."""
+    from rigora.puppet.document import Expression, ExpressionParam
+    from rigora.puppet.rig_doctor import diagnose
+    session = editor.session
+    for template_id, mapping in _TEMPLATES.items():
+        _require(editor.apply_part_template(template_id, mapping) is not None,
+                 f"Template {template_id} failed")
     with session.transaction("Add expression"):
         session.document.expressions.append(
             Expression("smile", [ExpressionParam("ParamMouthOpenY", 0.6, "overwrite")]))
-    canvas.load_document(session.document)
+    editor.canvas().load_document(session.document)
     rigs = [type(r)(r.id, r.input_param, r.output_param, r.chain, (0.0, -6.0))
             for r in session.document.physics_rigs]
-    require(editor.apply_physics_rigs(rigs), "Physics edit failed")
+    _require(editor.apply_physics_rigs(rigs), "Physics edit failed")
     fixes = [f.id for f in diagnose(session.document) if f.kind in ("mesh", "weights")]
     if fixes:
-        require(editor.apply_rig_fixes(fixes) is not None, "Rig doctor fixes failed")
+        _require(editor.apply_rig_fixes(fixes) is not None, "Rig doctor fixes failed")
     tilts = [d.id for d in session.document.deformers if d.id.startswith("head_tilt")]
-    require(tilts == ["head_tilt"], f"Head tilt stacked twice: {tilts}")
-    report["authoring"] = {"templates": list(templates), "doctor_fixes": fixes,
-                           "deformers": [d.id for d in session.document.deformers],
-                           "physics": [r.id for r in session.document.physics_rigs]}
+    _require(tilts == ["head_tilt"], f"Head tilt stacked twice: {tilts}")
+    return {"templates": list(_TEMPLATES), "doctor_fixes": fixes,
+            "deformers": [d.id for d in session.document.deformers],
+            "physics": [r.id for r in session.document.physics_rigs]}
 
-    saved = root / "rig-v1.puppet"
+
+def _check_reopen(editor, saved: Path) -> None:
+    """The saved rig renders the same picture and holds the same document."""
+    from rigora.puppet.document_io import load_puppet
+    canvas = editor.canvas()
     canvas.reset_parameters()
-    require(editor.save_puppet(saved), "Rig save failed")
-    before = _pixels(canvas, 256)
-    with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
-        require(editor.open_puppet(saved), "Rig reopen failed")
-    after = _pixels(canvas, 256)
-    require(_digest(before) == _digest(after), "Save/reopen changed the neutral frame")
-    require(_contents(load_puppet(saved)) == _contents(canvas.document()),
-            "Reopened document differs from the saved file")
+    _require(editor.save_puppet(saved), "Rig save failed")
+    before = _digest(_pixels(canvas, 256))
+    with _discarding():
+        _require(editor.open_puppet(saved), "Rig reopen failed")
+    _require(_digest(_pixels(canvas, 256)) == before, "Save/reopen changed the neutral frame")
+    _require(_contents(load_puppet(saved)) == _contents(canvas.document()),
+             "Reopened document differs from the saved file")
 
+
+def _check_extreme_poses(canvas) -> dict:
+    from rigora.puppet.rig_quality import check_poses, pose_samples
     poses = pose_samples(canvas.document())
     quality = check_poses(canvas.document(), poses)
-    require(quality.clean, f"Torn or collapsed meshes: {quality.to_dict()}")
+    _require(quality.clean, f"Torn or collapsed meshes: {quality.to_dict()}")
     fringe_total, frames = 0, set()
     for _label, values in poses:
         canvas.set_parameter_values(values)
@@ -150,38 +159,48 @@ def check_rig_workflow(window, root: Path) -> dict:
         fringe_total += _fringe(pixels)
         frames.add(_digest(pixels))
     canvas.reset_parameters()
-    require(fringe_total == 0, f"{fringe_total} pixels brighter than their alpha")
-    require(len(frames) > 3, "Extreme poses did not change the picture")
-    report["poses"] = {"count": len(poses), "distinct_frames": len(frames),
-                       "fringe_pixels": fringe_total, "tears": quality.tears,
-                       "folds_tolerated": quality.flipped_area}
+    _require(fringe_total == 0, f"{fringe_total} pixels brighter than their alpha")
+    _require(len(frames) > 3, "Extreme poses did not change the picture")
+    return {"count": len(poses), "distinct_frames": len(frames), "fringe_pixels": fringe_total,
+            "tears": quality.tears, "folds_tolerated": quality.flipped_area}
 
-    report["mask_overlap"] = _check_mask_overlap(editor, canvas, root, require)
 
-    # Failures and cancellations leave the document as it was.
+def _check_failures_change_nothing(editor, root: Path) -> None:
+    canvas = editor.canvas()
     snapshot = _contents(canvas.document())
     broken = root / "broken.psd"
     broken.write_bytes(b"8BPS not really")
-    require(not editor.import_psd(broken), "Corrupt PSD was accepted")
-    with patch.object(type(editor), "_run_rig_dialog", lambda self, dialog: False):
+    _require(not editor.import_psd(broken), "Corrupt PSD was accepted")
+    with patch.object(type(editor), "_run_rig_dialog", return_value=False):
         editor.run_rig_doctor_via_dialog()
         editor.part_templates_via_dialog()
         editor.edit_physics_via_dialog()
-    require(_contents(canvas.document()) == snapshot,
-            "A failed import or cancelled dialog changed the document")
+    _require(_contents(canvas.document()) == snapshot,
+             "A failed import or cancelled dialog changed the document")
+
+
+def check_rig_workflow(window, root: Path) -> dict:
+    editor = window.editor
+    canvas = editor.canvas()
+    psd, saved = root / "rig-v1.psd", root / "rig-v1.puppet"
+    _write_rig_psd(_fixtures(), psd)
+    _import_layers(editor, psd)
+    _edit_mesh_by_hand(editor)
+    report = {"authoring": _author_rig(editor)}
+    _check_reopen(editor, saved)
+    report["poses"] = _check_extreme_poses(canvas)
+    report["mask_overlap"] = _check_mask_overlap(editor, canvas, root)
+    _check_failures_change_nothing(editor, root)
     report["failure_safety"] = True
-    with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
+    with _discarding():
         editor.open_puppet(saved)
     return report
 
 
-def _check_mask_overlap(editor, canvas, root: Path, require) -> dict:
+def _check_mask_overlap(editor, canvas, root: Path) -> dict:
     """A large opaque drawable clipped by a small mask must only show inside
     the mask, also when both rotate to the parameter's extremes."""
-    import io
-
     from PIL import Image
-    from PySide6.QtWidgets import QMessageBox
     from rigora.puppet.deformers import default_rotation_form
     from rigora.puppet.document import (
         Deformer, Drawable, Parameter, ParameterKey, PuppetDocument,
@@ -213,19 +232,19 @@ def _check_mask_overlap(editor, canvas, root: Path, require) -> dict:
     )
     path = root / "mask-overlap.puppet"
     save_puppet(doc, path)
-    with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
-        require(editor.open_puppet(path), "Mask document did not open")
+    with _discarding():
+        _require(editor.open_puppet(path), "Mask document did not open")
     results = {}
     for value in (-1.0, 0.0, 1.0):
         canvas.set_parameter_values({"ParamSpin": value})
         pixels = _pixels(canvas, 200)
         opaque = pixels[..., 3] > 0
         ys, xs = np.nonzero(opaque)
-        require(len(xs) > 0, "Clipped drawable vanished")
+        _require(len(xs) > 0, "Clipped drawable vanished")
         # The 20-unit mask square renders 40 px wide; rotated, its corners stay within
         # its half-diagonal (≈28 px) of the centre. Unclipped fill would reach ≈141 px.
         radius = np.hypot(xs - 100, ys - 100).max()
-        require(radius <= 31, f"Clipped pixels escaped the mask at {value}: radius {radius:.0f}")
+        _require(radius <= 31, f"Clipped pixels escaped the mask at {value}: radius {radius:.0f}")
         results[str(value)] = {"opaque_pixels": int(opaque.sum()),
                                "max_radius_px": round(float(radius), 1)}
     canvas.reset_parameters()

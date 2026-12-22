@@ -200,6 +200,7 @@ def test_the_value_axis_spans_the_parameters_range(qapp, ranges, axis):
     dlg = MotionTimelineDialog(_two_segment_motion(), ranges=ranges)
     try:
         view = dlg.widget()
-        assert (view._value_min, view._value_max) == pytest.approx(axis)  # noqa: SLF001
+        shown = (view._value_min, view._value_max)  # noqa: SLF001
+        assert shown == pytest.approx(axis)
     finally:
         dlg.deleteLater()

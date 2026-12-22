@@ -152,7 +152,8 @@ def test_hidden_default_visible_at_max_emits_fade_in_curve():
     d = doc.drawables[0]
     assert d.visible is True
     assert d.opacity == pytest.approx(1.0)
-    assert d.opacity_keys is not None and len(d.opacity_keys) == 1
+    assert d.opacity_keys is not None
+    assert len(d.opacity_keys) == 1
     key = d.opacity_keys[0]
     assert key["parameter"] == "ParamPeace"
     stops = key["stops"]
@@ -239,7 +240,8 @@ def test_multiple_params_accumulate_as_separate_curves():
     )
     _attach_visibility_keys(doc, cast(CubismModel, model), params, drawables_rest)
     keys = doc.drawables[0].opacity_keys
-    assert keys is not None and len(keys) == 2
+    assert keys is not None
+    assert len(keys) == 2
     assert {k["parameter"] for k in keys} == {"A", "B"}
 
 

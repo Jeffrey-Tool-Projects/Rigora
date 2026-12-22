@@ -32,7 +32,7 @@ from rigora.desktop_pet.pet_screens import SleepCheck, from_relative, recover, \
 def store(tmp_path):
     from rigora.system import settings
     settings.configure(tmp_path / "settings.json", autosave=False)
-    yield settings.user_setting_dict
+    return settings.user_setting_dict
 
 
 # ---- R5.1 roster ------------------------------------------------------------------
@@ -45,11 +45,13 @@ def test_add_copy_enable_and_remove_characters_independently(store):
     second = pet_roster.add_character("Sora")
     assert (first, second) == ("sora", "sora-2")
     copied = pet_settings.load(first)
-    assert copied["size_preset"] == "large" and copied["last_rig_path"] == "main.puppet"
+    assert copied["size_preset"] == "large"
+    assert copied["last_rig_path"] == "main.puppet"
     assert copied["position"] == [-1, -1]                      # placement is not copied
     pet_roster.set_enabled(second, True)
     names = {c.id: (c.name, c.enabled) for c in pet_roster.characters()}
-    assert names[first] == ("Sora", False) and names[second] == ("Sora", True)
+    assert names[first] == ("Sora", False)
+    assert names[second] == ("Sora", True)
     assert pet_roster.remove_character(first)
     assert pet_settings.load(second)["enabled"] is True        # untouched
     assert not pet_roster.remove_character(pet_settings.DEFAULT_PET_ID)
@@ -68,12 +70,14 @@ def test_layouts_restore_running_set_and_positions(store):
     late = pet_roster.add_character("Late")
     pet_roster.set_enabled(late, True)
     running = pet_roster.restore_layout("stream")
-    assert pet in running and late not in running
+    assert pet in running
+    assert late not in running
     assert pet_settings.load(pet)["position"] == [300, 400]
     assert pet_settings.load(late)["enabled"] is False
     pet_roster.remove_character(pet)
     assert pet not in pet_roster.restore_layout("stream")      # removed since: skipped
-    assert pet_roster.delete_layout("stream") and pet_roster.layout_names() == []
+    assert pet_roster.delete_layout("stream")
+    assert pet_roster.layout_names() == []
 
 
 def test_companion_manager_stops_only_one_window(store):
@@ -129,11 +133,14 @@ def test_companion_manager_stops_only_one_window(store):
     assert made[one].calls == [("rig", "one.puppet")]
     manager.change_script(two, "two.json")
     manager.stop(one)
-    assert "shutdown" in made[one].calls and "shutdown" not in made[two].calls
-    assert manager.running() == [two] and pet_settings.load(one)["enabled"] is False
+    assert "shutdown" in made[one].calls
+    assert "shutdown" not in made[two].calls
+    assert manager.running() == [two]
+    assert pet_settings.load(one)["enabled"] is False
     made[two].pos = (5000, 5000)                                # its screen went away
     assert manager.revalidate("screen_removed") == {two: "default"}
-    assert 0 <= made[two].pos[0] <= 900 and 0 <= made[two].pos[1] <= 700
+    assert 0 <= made[two].pos[0] <= 900
+    assert 0 <= made[two].pos[1] <= 700
     assert manager.stats() == {two: {"pet_id": two}}
     with pytest.raises(ValueError):
         manager.start(pet_settings.DEFAULT_PET_ID)
@@ -150,12 +157,15 @@ def test_recover_keeps_clamps_moves_and_handles_no_screen():
     pet = Rect(100, 100, 200, 200)
     assert recover(pet, [left, right]) .reason == "kept"
     clamped = recover(Rect(1750, 880, 200, 200), [left])      # 68 % still visible
-    assert clamped.reason == "clamped" and (clamped.x, clamped.y) == (1720, 840)
+    assert clamped.reason == "clamped"
+    assert (clamped.x, clamped.y) == (1720, 840)
     gone = Rect(3000, 500, 200, 200)                            # right screen unplugged
     relative = relative_position(gone, right)
     moved = recover(gone, [left], saved_screen="R", relative=relative)
-    assert moved.reason == "moved" and moved.screen == "L"
-    assert (moved.x, moved.y) == from_relative(relative, 200, 200, left)
+    assert moved.reason == "moved"
+    assert moved.screen == "L"
+    corner = (moved.x, moved.y)
+    assert corner == from_relative(relative, 200, 200, left)
     assert recover(pet, []) is None
 
 
@@ -176,7 +186,8 @@ def test_sleep_check_reports_a_wall_clock_jump_once():
     wall[0] += 1
     assert not check.woke()
     wall[0] += 3600
-    assert check.woke() and not check.woke()
+    assert check.woke()
+    assert not check.woke()
 
 
 # ---- R5.3 / R5.4 behaviors ---------------------------------------------------------
@@ -206,7 +217,8 @@ def test_priority_conditions_cooldown_and_state_transitions():
     assert [(s.kind, s.value, s.delay) for s in steps] == [
         ("say", "hehe", 0), ("motion", "Nod", 0), ("state", "happy", 0), ("state", "idle", 5)]
     assert eng.state == "happy"          # the change back to idle waits 5 s
-    assert eng.tick() == [] and eng.state == "happy"
+    assert eng.tick() == []
+    assert eng.state == "happy"
     clock[0] += 5
     eng.tick()
     assert eng.state == "idle"
@@ -244,7 +256,8 @@ def test_self_triggering_rules_stop_at_the_chain_and_rate_limits():
 def test_safe_stop_blocks_everything_until_resumed():
     eng, _clock = engine()
     eng.stop()
-    assert eng.fire("click:head") == [] and eng.trace[-1].outcome == "blocked"
+    assert eng.fire("click:head") == []
+    assert eng.trace[-1].outcome == "blocked"
     assert eng.tick() == []
     eng.resume()
     assert eng.fire("click:head")
@@ -276,8 +289,10 @@ def test_validation_names_where_each_problem_is():
     assert "unknown action" in problems["rules[0].do[0]"]
     assert "duplicate id" in problems["rules[1].id"]
     assert "unknown event" in problems["rules[1].on"]
-    assert "rules[1].when.hours" in problems and "rules[1].do" in problems
-    assert "rules[2].cooldown" in problems and "unknown motion" in problems["rules[2].do[0]"]
+    assert "rules[1].when.hours" in problems
+    assert "rules[1].do" in problems
+    assert "rules[2].cooldown" in problems
+    assert "unknown motion" in problems["rules[2].do[0]"]
     assert "wait must be" in problems["rules[2].do[1]"]
     with pytest.raises(ValueError):
         BehaviorEngine(bad)
@@ -300,8 +315,10 @@ def test_overview_flags_zones_hotkeys_and_music():
     notes = overview(rules, hit_areas={"head"},
                      hotkeys={"speak": "ctrl+shift+p", "other": "shift+ctrl+p"})
     joined = " | ".join(notes)
-    assert "clashes" in joined and "'wave' has no key" in joined
-    assert "no hit area 'tail'" in joined and "music rhythm is off" in joined
+    assert "clashes" in joined
+    assert "'wave' has no key" in joined
+    assert "no hit area 'tail'" in joined
+    assert "music rhythm is off" in joined
 
 
 def test_scripts_with_broken_rules_are_refused_with_the_location(tmp_path):
@@ -316,15 +333,18 @@ def test_scripts_with_broken_rules_are_refused_with_the_location(tmp_path):
     script = load_script(good)
     assert script.to_dict()["behaviors"] == RULES
     engine_ = PetScriptEngine(script)
-    assert engine_.behaviors.active and engine_.behaviors.fire("click:head")
+    assert engine_.behaviors.active
+    assert engine_.behaviors.fire("click:head")
 
 
 def test_behavior_editor_checks_and_previews(qapp):
     from rigora.desktop_pet.pet_behavior_editor import BehaviorEditor
     editor = BehaviorEditor(RULES, {"hit_areas": {"head"}, "motions": {"Nod"}})
-    assert editor.check() == [] and "No problems" in editor.report.toPlainText()
+    assert editor.check() == []
+    assert "No problems" in editor.report.toPlainText()
     trace = editor.preview()
-    assert trace and "pat" in editor.report.toPlainText()
+    assert trace
+    assert "pat" in editor.report.toPlainText()
     editor.text.setPlainText('{"rules": [\n  {"on": }\n]}')
     problems = editor.check()
     assert problems[0].path.startswith("line 2")
@@ -363,7 +383,8 @@ def test_pet_window_runs_and_cancels_delayed_actions(qapp):
     assert host.done == [("say", "hehe"), ("motion", "Nod")]
     assert host.pending_behavior_actions() == 1                 # the 5 s "calm" step
     host.stop_behaviors()
-    assert host.pending_behavior_actions() == 0 and host.fire_behavior("click:head") == []
+    assert host.pending_behavior_actions() == 0
+    assert host.fire_behavior("click:head") == []
     host._perform_behavior_step(Step("expression", "smile"))    # noqa: SLF001
     assert host.done[-1] == ("e", "smile")
     host.deleteLater()
@@ -394,7 +415,8 @@ def test_replies_only_trigger_the_rigs_own_actions():
     allowed = {"motion": {"Wave"}, "expression": {"smile"}, "motion_group": set()}
     line, actions = parse_reply(
         'Hello! [motion:Wave] [expression:smile] [run:rm -rf /] [motion:Explode]\x07', allowed)
-    assert line == "Hello!" and actions == [("motion", "Wave"), ("expression", "smile")]
+    assert line == "Hello!"
+    assert actions == [("motion", "Wave"), ("expression", "smile")]
     assert parse_reply("x" * 500, {})[0].endswith("…")
     assert len(parse_reply("x" * 500, {})[0]) == MAX_LINE_CHARS
 
@@ -405,7 +427,9 @@ def test_prompt_lists_allowed_actions_and_recent_history():
     assert history.entries() == [("greeting", "Hi!"), ("hit:head", "Ouch")]
     prompt = build_prompt("", "greeting", history=history.entries(),
                           allowed={"motion": {"Wave"}})
-    assert "[motion:NAME]" in prompt and "Wave" in prompt and "Ouch" in prompt
+    assert "[motion:NAME]" in prompt
+    assert "Wave" in prompt
+    assert "Ouch" in prompt
     assert "[motion" not in build_prompt("", "greeting")
     history.clear()
     assert len(history) == 0
@@ -442,8 +466,10 @@ def test_client_backs_off_when_offline_and_drops_cancelled_replies(qapp, monkeyp
     for _ in range(3):
         client.request_line("hi")
         settle()
-    assert client.state == "offline" and len(calls) == 3
-    assert client.request_line("hi") is False and len(calls) == 3   # no network, no loop
+    assert client.state == "offline"
+    assert len(calls) == 3
+    assert client.request_line("hi") is False   # no network, no loop
+    assert len(calls) == 3
     clock[0] += 31
     client._failures = 0   # noqa: SLF001 - recovered server
     client.request_line("slow")
@@ -451,7 +477,8 @@ def test_client_backs_off_when_offline_and_drops_cancelled_replies(qapp, monkeyp
     release.set()
     time.sleep(0.2)
     qapp.processEvents()
-    assert client.state == "cancelled" and lines == []
+    assert client.state == "cancelled"
+    assert lines == []
     client.shutdown()
 
 
@@ -472,12 +499,14 @@ def test_controller_keeps_and_clears_history_on_request(store, monkeypatch):
     persisted["llm_enabled"] = True
     controller._allowed = allowed_actions(host)   # noqa: SLF001
     controller._on_reply("Hi [motion:Wave] [motion:Nope]")   # noqa: SLF001
-    assert shown == ["Hi"] and [(s.kind, s.value) for s in performed] == [("motion", "Wave")]
+    assert shown == ["Hi"]
+    assert [(s.kind, s.value) for s in performed] == [("motion", "Wave")]
     assert "llm_history" not in persisted                      # not kept by default
     controller.set_keep_history(True)
     assert persisted["llm_history"] == [["", "Hi"]]
     controller.clear_history()
-    assert persisted["llm_history"] == [] and len(controller.history) == 0
+    assert persisted["llm_history"] == []
+    assert len(controller.history) == 0
     controller.set_keep_history(False)
     assert persisted["llm_keep_history"] is False
 
@@ -510,11 +539,14 @@ def test_rig_cache_shares_texture_bytes_but_not_documents(tmp_path):
     rig.write_bytes(b"zip")
     cache = RigCache(size=1, loader=loader)
     one, two = cache.load(rig), cache.load(rig)
-    assert len(loads) == 1 and cache.hits == 1
-    assert one is not two and one.textures["t.png"] is two.textures["t.png"]
+    assert len(loads) == 1
+    assert cache.hits == 1
+    assert one is not two
+    assert one.textures["t.png"] is two.textures["t.png"]
     one.parameters[0].max = 5                                  # outfits stay separate
     assert two.parameters[0].max == 1
     assert texture_bytes(one) == 1000
     rig.write_bytes(b"changed zip")                            # edited file reloads
     cache.load(rig)
-    assert len(loads) == 2 and len(cache) == 1
+    assert len(loads) == 2
+    assert len(cache) == 1

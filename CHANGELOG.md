@@ -32,6 +32,10 @@ release.
   frame rates and dropped frames; outputs that never block the editor on a
   slow receiver; VTS API token expiry and revocation, plug-in name checks,
   rate limits and atomic, range-checked injection.
+- **Desktop Pet switches:** music rhythm, the idle minigame, a sound for each
+  click, pick-up, drop and notification, and local LLM dialogue with its server
+  and model can be set in the Desktop Pet tab. They used to need an edit of
+  `settings.json`.
 - **Desktop companions:** several characters with layouts; recovery after
   monitor, scaling or sleep changes; behavior rules (events, conditions,
   actions, cooldowns, priorities, loop limits, safe stop) with checks and a

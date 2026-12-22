@@ -620,7 +620,8 @@ def test_set_size_preset_keeps_centre_and_snaps(qapp):
     )
     try:
         host.set_size_preset("small")
-        assert (widget.width(), widget.height()) == pet_window.SIZE_PRESETS["small"]
+        size = (widget.width(), widget.height())
+        assert size == pet_window.SIZE_PRESETS["small"]
         assert abs(widget.geometry().center().x() - centre.x()) <= 1
         assert snaps == [1]
         (saved,) = host._persist.fields

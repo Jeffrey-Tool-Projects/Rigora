@@ -264,7 +264,8 @@ def test_drag_and_land_group_constants_distinct(qapp):
     the same group — kind of an obvious typo guard, but worth one
     test since the strings are user-visible Cubism conventions."""
     assert DRAG_MOTION_GROUP != LAND_MOTION_GROUP
-    assert DRAG_MOTION_GROUP and LAND_MOTION_GROUP   # neither empty
+    assert DRAG_MOTION_GROUP   # neither empty
+    assert LAND_MOTION_GROUP
 
 
 def test_default_drivers_include_idle_breath_blink(qapp):
@@ -531,9 +532,11 @@ def test_fullscreen_state_hides_and_restores(qapp):
     try:
         window.show()
         window._on_fullscreen_state_changed(True)
-        assert window.isHidden() and window._hidden_by_fullscreen
+        assert window.isHidden()
+        assert window._hidden_by_fullscreen
         window._on_fullscreen_state_changed(False)
-        assert not window.isHidden() and not window._hidden_by_fullscreen
+        assert not window.isHidden()
+        assert not window._hidden_by_fullscreen
         window.hide()
         window._on_fullscreen_state_changed(True)      # already hidden: not "ours" to restore
         assert not window._hidden_by_fullscreen

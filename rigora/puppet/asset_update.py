@@ -26,7 +26,7 @@ located on disk and relinked separately.
 from __future__ import annotations
 
 import io
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -541,6 +541,15 @@ def _expected_size(drawables: list[Drawable]) -> tuple[int, int] | None:
 _IMAGE_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 
 
+def _images_under(directories: Iterable[str | Path]) -> Iterator[Path]:
+    """The image files in and below each folder, in name order."""
+    for directory in directories:
+        root = Path(directory)
+        if root.is_dir():
+            yield from (path for path in sorted(root.rglob("*"))
+                        if path.suffix.lower() in _IMAGE_SUFFIXES and path.is_file())
+
+
 def locate_textures(
     missing: Iterable[MissingTexture], search_dirs: Iterable[str | Path], *, limit: int = 5,
 ) -> dict[str, list[Path]]:
@@ -549,18 +558,11 @@ def locate_textures(
     wanted = {m.texture: Path(m.texture).name.lower() for m in missing}
     stems = {texture: Path(name).stem for texture, name in wanted.items()}
     out: dict[str, list[Path]] = {texture: [] for texture in wanted}
-    for directory in search_dirs:
-        root = Path(directory)
-        if not root.is_dir():
-            continue
-        for path in sorted(root.rglob("*")):
-            if path.suffix.lower() not in _IMAGE_SUFFIXES or not path.is_file():
-                continue
-            name = path.name.lower()
-            for texture, target in wanted.items():
-                matches = name == target or path.stem.lower() == stems[texture]
-                if matches and len(out[texture]) < limit and path not in out[texture]:
-                    out[texture].append(path)
+    for path in _images_under(search_dirs):
+        for texture, target in wanted.items():
+            matches = path.name.lower() == target or path.stem.lower() == stems[texture]
+            if matches and len(out[texture]) < limit and path not in out[texture]:
+                out[texture].append(path)
     return out
 
 

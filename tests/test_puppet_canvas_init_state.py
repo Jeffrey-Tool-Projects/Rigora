@@ -62,7 +62,8 @@ def test_surface_format(make_canvas):
     normal = make_canvas().format()
     pet = make_canvas(pet_mode=True).format()
     assert normal.stencilBufferSize() == 8
-    assert pet.stencilBufferSize() == 8 and pet.alphaBufferSize() == 8
+    assert pet.stencilBufferSize() == 8
+    assert pet.alphaBufferSize() == 8
 
 
 def test_pet_mode_translucency(make_canvas):

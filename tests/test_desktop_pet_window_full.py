@@ -58,7 +58,8 @@ def test_window_honours_persisted_size_preset(qapp):
     window = PetWindow()
     try:
         w, h = window.width(), window.height()
-        assert (w, h) == SIZE_PRESETS["small"]
+        size = (w, h)
+        assert size == SIZE_PRESETS["small"]
     finally:
         window.deleteLater()
 

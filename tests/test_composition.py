@@ -107,7 +107,8 @@ def test_layers_on_different_parameters_combine():
 def test_bake_matches_live_sampling_and_plays_like_a_motion():
     d = doc(CompositionLayer("base", [Clip("up", loop=True, length=4)]), duration=2.0)
     baked = bake_composition(d, d.compositions[0], fps=20)
-    assert baked.duration == 2.0 and baked.name == "show (baked)"
+    assert baked.duration == 2.0
+    assert baked.name == "show (baked)"
     for t in (0.0, 0.33, 1.25, 1.95):
         assert sample_motion(baked, t)["A"] == pytest.approx(sample(d, t)["A"], abs=0.6)
     with pytest.raises(ValueError):

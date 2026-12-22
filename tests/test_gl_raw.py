@@ -20,7 +20,8 @@ def test_unchecked_restores_checker_and_reports_pending_error(monkeypatch):
     monkeypatch.setattr(gl_raw, "glGetError", lambda: 1282)
     with pytest.raises(GLError) as error, gl_raw.unchecked("draw drawables"):
         pass
-    assert error.value.err == 1282 and error.value.baseOperation == "draw drawables"
+    assert error.value.err == 1282
+    assert error.value.baseOperation == "draw drawables"
 
 
 def test_exception_inside_batch_restores_checking_without_masking(monkeypatch):

@@ -36,6 +36,7 @@ from rigora.puppet.document import (
     Motion,
     MotionSegment,
     MotionTrack,
+    Parameter,
     PuppetDocument,
 )
 from rigora.puppet.format_values import PuppetFormatError
@@ -81,54 +82,50 @@ def clip_time(clip: Clip, motion: Motion, t: float) -> float:
     return min(max(local, 0.0), duration)
 
 
+def _sample_layer(layer: CompositionLayer, motions: dict[str, Motion],
+                  t: float) -> dict[str, tuple[float, float]]:
+    """``(value, coverage)`` per parameter the layer's clips drive at ``t``.
+
+    Clips composite "over" each other: each carries a value and a coverage, so a
+    later clip fading in crossfades from the earlier one, and the layer then
+    applies its combined coverage once.
+    """
+    out: dict[str, tuple[float, float]] = {}
+    for clip in layer.clips:
+        motion = motions.get(clip.motion)
+        gain = 0.0 if motion is None else min(clip_envelope(clip, motion, t), 1.0)
+        if gain <= 0:
+            continue
+        sample = sample_motion(motion, clip_time(clip, motion, t), loop=False)
+        for param_id, value in sample.items():
+            previous, below = out.get(param_id, (value, 0.0))
+            total = gain + below * (1.0 - gain)
+            blended = (gain * value + below * (1.0 - gain) * previous) / total
+            out[param_id] = (blended, total)
+    return out
+
+
 def sample_composition(document: PuppetDocument, composition: Composition,
                        t: float) -> dict[str, float]:
     motions = {m.name: m for m in document.motions}
     params = {p.id: p for p in document.parameters}
     result: dict[str, float] = {}
-
-    def base(param_id: str) -> float:
-        if param_id in result:
-            return result[param_id]
-        parameter = params.get(param_id)
-        return parameter.default if parameter is not None else 0.0
-
     for layer in composition.layers:
         if layer.muted or layer.weight <= 0:
             continue
-        # Clips composite "over" each other: each carries a value and a coverage,
-        # so a later clip fading in crossfades from the earlier one, and the
-        # layer then applies its combined coverage once.
-        layer_values: dict[str, float] = {}
-        coverage: dict[str, float] = {}
-        for clip in layer.clips:
-            motion = motions.get(clip.motion)
-            if motion is None:
-                continue
-            gain = min(clip_envelope(clip, motion, t), 1.0)
-            if gain <= 0:
-                continue
-            sample = sample_motion(motion, clip_time(clip, motion, t), loop=False)
-            for param_id, value in sample.items():
-                below = coverage.get(param_id, 0.0)
-                total = gain + below * (1.0 - gain)
-                previous = layer_values.get(param_id, value)
-                layer_values[param_id] = (gain * value + below * (1.0 - gain) * previous) / total
-                coverage[param_id] = total
-        for param_id, value in layer_values.items():
-            amount = layer.weight * coverage[param_id]
+        for param_id, (value, coverage) in _sample_layer(layer, motions, t).items():
+            default = params[param_id].default if param_id in params else 0.0
+            current = result.get(param_id, default)
+            amount = layer.weight * coverage
             if layer.blend == "additive":
-                parameter = params.get(param_id)
-                default = parameter.default if parameter is not None else 0.0
-                result[param_id] = base(param_id) + (value - default) * amount
+                result[param_id] = current + (value - default) * amount
             else:
-                current = base(param_id)
                 result[param_id] = current + (value - current) * min(amount, 1.0)
-    for param_id, value in result.items():
-        parameter = params.get(param_id)
-        if parameter is not None:
-            result[param_id] = min(max(value, parameter.min), parameter.max)
-    return result
+    return {param_id: _in_range(params.get(param_id), value) for param_id, value in result.items()}
+
+
+def _in_range(parameter: Parameter | None, value: float) -> float:
+    return value if parameter is None else min(max(value, parameter.min), parameter.max)
 
 
 def bake_composition(document: PuppetDocument, composition: Composition, *,
@@ -172,13 +169,19 @@ def validate_composition(document: PuppetDocument, composition: Composition) -> 
         if layer.blend not in LAYER_BLENDS:
             problems.append(f"layer {layer.id}: blend must be override or additive")
         for index, clip in enumerate(layer.clips):
-            label = f"layer {layer.id} clip {index}"
-            if clip.motion not in names:
-                problems.append(f"{label}: no motion {clip.motion!r}")
-            if clip.start < 0 or clip.offset < 0 or clip.fade_in < 0 or clip.fade_out < 0:
-                problems.append(f"{label}: start, offset and fades must not be negative")
-            if clip.length is not None and clip.length <= 0:
-                problems.append(f"{label}: length must be positive")
+            problems += [f"layer {layer.id} clip {index}: {problem}"
+                         for problem in _clip_problems(clip, names)]
+    return problems
+
+
+def _clip_problems(clip: Clip, motion_names: set[str]) -> list[str]:
+    problems = []
+    if clip.motion not in motion_names:
+        problems.append(f"no motion {clip.motion!r}")
+    if min(clip.start, clip.offset, clip.fade_in, clip.fade_out) < 0:
+        problems.append("start, offset and fades must not be negative")
+    if clip.length is not None and clip.length <= 0:
+        problems.append("length must be positive")
     return problems
 
 
@@ -202,34 +205,36 @@ def _number(raw: dict, key: str, default: float, label: str) -> float:
     return float(value)
 
 
+def _parse_clip(raw: object, label: str) -> Clip:
+    if not isinstance(raw, dict) or not isinstance(raw.get("motion"), str):
+        raise PuppetFormatError(f"{label}: every clip names a motion")
+    label = f"{label} clip"
+    return Clip(
+        motion=raw["motion"],
+        start=_number(raw, "start", 0.0, label),
+        offset=_number(raw, "offset", 0.0, label),
+        length=None if raw.get("length") is None else _number(raw, "length", 0.0, label),
+        loop=bool(raw.get("loop", False)),
+        fade_in=_number(raw, "fade_in", 0.0, label),
+        fade_out=_number(raw, "fade_out", 0.0, label),
+        weight=_number(raw, "weight", 1.0, label),
+        muted=bool(raw.get("muted", False)))
+
+
+def _parse_layer(raw: object, label: str) -> CompositionLayer:
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+        raise PuppetFormatError(f"{label}: every layer needs an id")
+    blend = raw.get("blend", "override")
+    if blend not in LAYER_BLENDS:
+        raise PuppetFormatError(f"{label}: unknown layer blend {blend!r}")
+    clips = [_parse_clip(clip, label) for clip in raw.get("clips") or []]
+    return CompositionLayer(raw["id"], clips, blend, _number(raw, "weight", 1.0, label),
+                            bool(raw.get("muted", False)))
+
+
 def parse_composition(raw: object) -> Composition:
     if not isinstance(raw, dict) or not isinstance(raw.get("name"), str):
         raise PuppetFormatError("composition needs a name")
     label = f"composition {raw['name']!r}"
-    layers = []
-    for layer_raw in raw.get("layers") or []:
-        if not isinstance(layer_raw, dict) or not isinstance(layer_raw.get("id"), str):
-            raise PuppetFormatError(f"{label}: every layer needs an id")
-        blend = layer_raw.get("blend", "override")
-        if blend not in LAYER_BLENDS:
-            raise PuppetFormatError(f"{label}: unknown layer blend {blend!r}")
-        clips = []
-        for clip_raw in layer_raw.get("clips") or []:
-            if not isinstance(clip_raw, dict) or not isinstance(clip_raw.get("motion"), str):
-                raise PuppetFormatError(f"{label}: every clip names a motion")
-            clip_label = f"{label} clip"
-            length = clip_raw.get("length")
-            clips.append(Clip(
-                motion=clip_raw["motion"],
-                start=_number(clip_raw, "start", 0.0, clip_label),
-                offset=_number(clip_raw, "offset", 0.0, clip_label),
-                length=None if length is None else _number(clip_raw, "length", 0.0, clip_label),
-                loop=bool(clip_raw.get("loop", False)),
-                fade_in=_number(clip_raw, "fade_in", 0.0, clip_label),
-                fade_out=_number(clip_raw, "fade_out", 0.0, clip_label),
-                weight=_number(clip_raw, "weight", 1.0, clip_label),
-                muted=bool(clip_raw.get("muted", False))))
-        layers.append(CompositionLayer(layer_raw["id"], clips, blend,
-                                       _number(layer_raw, "weight", 1.0, label),
-                                       bool(layer_raw.get("muted", False))))
+    layers = [_parse_layer(layer, label) for layer in raw.get("layers") or []]
     return Composition(raw["name"], _number(raw, "duration", 0.0, label), layers)

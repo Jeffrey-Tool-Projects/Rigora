@@ -24,7 +24,7 @@ class PuppetCanvasFrameMixin:
         from rigora.rendering.gl_context import make_current_guard
         return make_current_guard(self)
 
-    def initializeGL(self) -> None:  # pragma: no cover - GL needs display
+    def initializeGL(self) -> None:  # pragma: no cover  # NOSONAR - Qt override
         # Qt builds a new context when the widget moves to another window. GL
         # ids from an earlier context mean nothing here, so start empty and
         # free this context's objects while it still exists (R7.4).
@@ -69,7 +69,7 @@ class PuppetCanvasFrameMixin:
                 + (self._pet_shadow_texture is not None),
                 "buffers": 3 * len(self._drawable_buffers)}
 
-    def resizeGL(self, w: int, h: int) -> None:  # pragma: no cover - GL needs display
+    def resizeGL(self, w: int, h: int) -> None:  # pragma: no cover  # NOSONAR - Qt override
         glViewport(0, 0, w, h)
         glMatrixMode(GL_PROJECTION)
         glLoadIdentity()
@@ -77,7 +77,7 @@ class PuppetCanvasFrameMixin:
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
 
-    def paintGL(self) -> None:  # pragma: no cover - GL needs display
+    def paintGL(self) -> None:  # pragma: no cover  # NOSONAR - Qt override
         glClear(GL_COLOR_BUFFER_BIT)
         if self._document is None:
             return

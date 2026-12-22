@@ -58,7 +58,8 @@ def settings(**kwargs) -> ExportSettings:
 
 def test_frame_times_are_exact_and_count_matches_duration():
     times = frame_times(settings(fps=30), 1.0)
-    assert len(times) == 30 and times[1] == pytest.approx(1 / 30)
+    assert len(times) == 30
+    assert times[1] == pytest.approx(1 / 30)
     assert len(frame_times(settings(fps=24, start=0.5, end=1.0), 1.0)) == 12
     assert len(frame_times(settings(fps=30), 0.01)) == 1
 
@@ -82,8 +83,9 @@ def test_physics_warmup_and_fixed_steps_are_deterministic():
     assert a == b
     cold = FrameSource(doc(), motion="swing")
     assert cold.values(0.0, 0.0)["Hair"] != a[0]["Hair"]          # warm-up settles the chain
+    document = doc()
     with pytest.raises(ValueError):
-        FrameSource(doc(), motion="nope")
+        FrameSource(document, motion="nope")
 
 
 def test_snapshot_ignores_later_document_edits():
@@ -115,11 +117,14 @@ def test_cancel_and_failures_leave_no_output_and_retry_works(tmp_path):
     queue.step()
     queue.cancel(job.id)
     queue.run_all()
-    assert job.state == CANCELLED and job.progress == 2
-    assert not (tmp_path / "cancelled").exists() and not list(tmp_path.glob(".rigora-*"))
+    assert job.state == CANCELLED
+    assert job.progress == 2
+    assert not (tmp_path / "cancelled").exists()
+    assert not list(tmp_path.glob(".rigora-*"))
     retry = queue.retry(job.id)
     queue.run_all()
-    assert retry.state == DONE and len(list(retry.output.iterdir())) == 20
+    assert retry.state == DONE
+    assert len(list(retry.output.iterdir())) == 20
 
     def broken(values):
         if values["A"] > 0:
@@ -130,7 +135,8 @@ def test_cancel_and_failures_leave_no_output_and_retry_works(tmp_path):
     bad = failing.add(ExportJob(FrameSource(doc(), motion="swing"), settings(fps=10),
                                 tmp_path / "bad"))
     failing.run_all()
-    assert bad.state == FAILED and "exploded" in bad.error
+    assert bad.state == FAILED
+    assert "exploded" in bad.error
     assert not (tmp_path / "bad").exists()
     with pytest.raises(ValueError):
         queue.retry(retry.id)
@@ -148,7 +154,8 @@ def test_conflict_policies(tmp_path):
                               settings(fps=5, conflict="fail"), tmp_path / "x"))
     (tmp_path / "x").mkdir()
     queue.run_all()
-    assert job.state == FAILED and "exists" in job.error
+    assert job.state == FAILED
+    assert "exists" in job.error
 
 
 @pytest.mark.skipif(not encoder_capabilities()["gif"]["available"], reason="imageio missing")
@@ -157,7 +164,8 @@ def test_gif_export_has_the_planned_frame_count(tmp_path):
     job = queue.add(ExportJob(FrameSource(doc(), motion="swing"), settings(fps=12, format="gif"),
                               tmp_path / "loop"))
     queue.run_all()
-    assert job.state == DONE and job.output.suffix == ".gif"
+    assert job.state == DONE
+    assert job.output.suffix == ".gif"
     with Image.open(job.output) as gif:
         assert gif.n_frames == 12
 
@@ -173,7 +181,8 @@ def test_gif_plays_at_the_chosen_speed(tmp_path):
         for index in range(gif.n_frames):
             gif.seek(index)
             delays.append(gif.info["duration"])
-    assert set(delays) == {80, 90} and sum(delays) == 1000
+    assert set(delays) == {80, 90}
+    assert sum(delays) == 1000
 
 
 def test_overwriting_a_sequence_keeps_other_files(tmp_path):
@@ -226,7 +235,8 @@ def test_shutdown_discards_the_running_job(tmp_path):
     queue.step()
     queue.shutdown()
     assert (job.state, waiting.state) == (CANCELLED, CANCELLED)
-    assert closed == [True] and not list(tmp_path.iterdir())
+    assert closed == [True]
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize("name,kind,expected", [
@@ -272,7 +282,9 @@ def test_an_unexpected_error_is_a_failure_not_a_finished_export(tmp_path):
         job = queue.add(ExportJob(FrameSource(doc(), motion="swing"), settings(fps=5),
                                   tmp_path / "x"))
         queue.run_all()
-        assert job.state == FAILED and "driver" in job.error and not queue.busy()
+        assert job.state == FAILED
+        assert "driver" in job.error
+        assert not queue.busy()
 
 
 @pytest.mark.parametrize("fps", [24, 30, 50, 60, 100, 144, 240])

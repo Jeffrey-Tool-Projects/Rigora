@@ -133,10 +133,14 @@ class _ManifestScan:
     def _add(self, code: str, subject: str, detail: str, severity: str = SEVERITY_WARNING) -> None:
         self.differences.append(ImportDifference(code, subject, detail, severity))
 
+    def _reference_one(self, key: str, kind: str) -> None:
+        """Note the file the manifest names under ``key``, if it names one."""
+        ref = self.refs.get(key)
+        if isinstance(ref, str) and ref:
+            self._reference(kind, ref)
+
     def run(self) -> None:
-        moc = self.refs.get("Moc")
-        if isinstance(moc, str) and moc:
-            self._reference("moc", moc)
+        self._reference_one("Moc", "moc")
         for texture in self.refs.get("Textures") or []:
             if isinstance(texture, str):
                 self._reference("texture", texture)
@@ -144,9 +148,7 @@ class _ManifestScan:
         self._scan_expressions()
         for key, kind in (("Physics", "physics"), ("Pose", "pose"),
                           ("DisplayInfo", "display_info"), ("UserData", "user_data")):
-            ref = self.refs.get(key)
-            if isinstance(ref, str) and ref:
-                self._reference(kind, ref)
+            self._reference_one(key, kind)
         for entry in self.manifest.get("HitAreas") or []:
             if isinstance(entry, dict) and isinstance(entry.get("Id"), str):
                 self.hit_area_ids.append(str(entry.get("Name") or entry["Id"]))

@@ -61,7 +61,8 @@ def test_group_rows_in_order(workspace):
     assert [getattr(workspace, attr) for attr, *_x in _CHECKS] == items[:7]
     assert [type(x).__name__ for x in items[7:]] == ["QHBoxLayout"] * 3
     for (attr, text, *_rest), box in zip(_CHECKS, items[:7], strict=True):
-        assert isinstance(box, QCheckBox) and box.text() == text, attr
+        assert isinstance(box, QCheckBox), attr
+        assert box.text() == text, attr
 
 
 @pytest.mark.parametrize("flip", [False, True])
@@ -97,8 +98,10 @@ def test_checks_drive_their_handlers(qapp, monkeypatch):
 
 def test_size_row(workspace):
     label, combo, stretch = _row(_items(_window_group(workspace))[7])
-    assert label.text() == "Size:" and stretch is None
-    assert isinstance(combo, QComboBox) and combo is workspace._size_combo  # noqa: SLF001
+    assert label.text() == "Size:"
+    assert stretch is None
+    assert isinstance(combo, QComboBox)
+    assert combo is workspace._size_combo  # noqa: SLF001
     assert [combo.itemData(i) for i in range(combo.count())] == ["small", "medium", "large"]
     assert [combo.itemText(i) for i in range(combo.count())] == ["Small", "Medium", "Large"]
     assert combo.currentData() == str(pet_settings.load()["size_preset"])
@@ -108,18 +111,22 @@ def test_opacity_row(workspace):
     row = _items(_window_group(workspace))[8]
     label, slider, readout = _row(row)
     assert label.text() == "Opacity:"
-    assert isinstance(slider, QSlider) and slider is workspace._opacity_slider  # noqa: SLF001
+    assert isinstance(slider, QSlider)
+    assert slider is workspace._opacity_slider  # noqa: SLF001
     expected = int(float(pet_settings.load()["opacity"]) * 100)
     assert (slider.minimum(), slider.maximum(), slider.value()) == (10, 100, expected)
-    assert readout is workspace._opacity_label and readout.text() == f"{expected}%"  # noqa: SLF001
+    assert readout is workspace._opacity_label  # noqa: SLF001
+    assert readout.text() == f"{expected}%"
     assert readout.minimumWidth() == 40
     assert row.stretch(1) == 1
 
 
 def test_snap_row(workspace):
     label, spin, stretch = _row(_items(_window_group(workspace))[9])
-    assert label.text() == "Edge-snap threshold (px):" and stretch is None
-    assert isinstance(spin, QSpinBox) and spin is workspace._snap_spin  # noqa: SLF001
+    assert label.text() == "Edge-snap threshold (px):"
+    assert stretch is None
+    assert isinstance(spin, QSpinBox)
+    assert spin is workspace._snap_spin  # noqa: SLF001
     assert (spin.minimum(), spin.maximum(), spin.value()) == (
         0, 200, int(pet_settings.load()["snap_threshold"]))
 

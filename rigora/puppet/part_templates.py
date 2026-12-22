@@ -91,30 +91,36 @@ def _drawables(document: PuppetDocument, ids) -> list[str]:
     return [i for i in ids if document.drawable(i) is not None]
 
 
+def _role_problems(document: PuppetDocument, role: Role, ids: list[str]) -> list[str]:
+    """Why ``ids`` cannot fill ``role``."""
+    problems = []
+    missing = [i for i in ids if document.drawable(i) is None]
+    if missing:
+        problems.append(f"{role.name}: no drawable {', '.join(missing)}")
+    present = _drawables(document, ids)
+    empty = [i for i in present if not document.drawable(i).vertices]
+    if empty:
+        problems.append(f"{role.name}: {', '.join(empty)} has no mesh")
+    if role.required and not present:
+        problems.append(f"{role.name} needs a drawable ({role.description})")
+    if not role.many and len(ids) > 1:
+        problems.append(f"{role.name} takes one drawable")
+    return problems
+
+
 def check_template(document: PuppetDocument, template_id: str,
                    mapping: dict[str, list[str]]) -> tuple[list[str], list[str]]:
     """``(problems, warnings)``. Problems block :func:`apply_template`."""
     template = TEMPLATES.get(template_id)
     if template is None:
         return [f"no template {template_id!r}"], []
-    problems, warnings = [], []
     known = {role.name for role in template.roles}
-    for name in mapping:
-        if name not in known:
-            problems.append(f"unknown role {name!r}")
+    problems = [f"unknown role {name!r}" for name in mapping if name not in known]
+    warnings: list[str] = []
     used: dict[str, str] = {}
     for role in template.roles:
         ids = mapping.get(role.name, [])
-        missing = [i for i in ids if document.drawable(i) is None]
-        if missing:
-            problems.append(f"{role.name}: no drawable {', '.join(missing)}")
-        empty = [i for i in ids if (d := document.drawable(i)) is not None and not d.vertices]
-        if empty:
-            problems.append(f"{role.name}: {', '.join(empty)} has no mesh")
-        if role.required and not _drawables(document, ids):
-            problems.append(f"{role.name} needs a drawable ({role.description})")
-        if not role.many and len(ids) > 1:
-            problems.append(f"{role.name} takes one drawable")
+        problems += _role_problems(document, role, ids)
         for drawable_id in ids:
             if drawable_id in used and template_id != "head_turn":
                 problems.append(f"{drawable_id} is used for both {used[drawable_id]} "
@@ -262,8 +268,8 @@ def _scale_keys_to_range(document, param_id, keys) -> None:
     parameter = document.parameter(param_id)
     scaled = {}
     for value, forms in keys.items():
-        target = parameter.max if value > 0 else parameter.min if value < 0 else parameter.default
-        scaled[target] = forms
+        extreme = parameter.max if value > 0 else parameter.min
+        scaled[extreme if value else parameter.default] = forms
     _set_param_keys(document, param_id, scaled)
 
 

@@ -105,7 +105,8 @@ def test_default_apply_replaces_pixels_and_keeps_rig_data(tmp_path):
     assert sorted(result.updated) == ["arm", "body"]
     assert result.added == ["eye"]
     arm = doc.drawable("arm")
-    assert (arm.vertices, arm.bone_weights) == arm_before
+    arm_after = (arm.vertices, arm.bone_weights)
+    assert arm_after == arm_before
     assert arm.vertex_morphs[0]["parameter"] == "ParamArm"
     assert tuple(decode_texture(doc.textures[arm.texture])[0, 0]) == (90, 60, 45, 255)
     body = doc.drawable("body")
@@ -158,7 +159,8 @@ def test_canvas_size_mismatch_blocks(tmp_path):
     doc = _rigged(tmp_path)
     doc.size = (40, 32)
     update = _plan(tmp_path, doc)
-    assert update.blocking and "resize" in update.blocking[0]
+    assert update.blocking
+    assert "resize" in update.blocking[0]
     with pytest.raises(ValueError, match="resize"):
         apply_asset_update(doc, update)
 
@@ -285,7 +287,9 @@ def test_added_layers_look_as_a_fresh_import_would(tmp_path):
     order = {d.id: d.draw_order for d in doc.drawables}
     assert order["face"] < order["blush"] < order["hat_old"] < order["ribbon"]
     parts = {p.id: p for p in doc.parts}
-    assert not parts["extras"].visible and parts["extras"].opacity == pytest.approx(0.5, abs=0.01)
-    assert parts["extras"].children == ["inner"] and parts["inner"].drawables == ["ribbon"]
+    assert not parts["extras"].visible
+    assert parts["extras"].opacity == pytest.approx(0.5, abs=0.01)
+    assert parts["extras"].children == ["inner"]
+    assert parts["inner"].drawables == ["ribbon"]
     with pytest.raises(ValueError, match="unknown drawables: typo"):
         plan_asset_update(doc, plan_psd_import(new), mapping={"typo": "skin"})

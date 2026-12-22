@@ -276,10 +276,10 @@ class _Writer:
         if not self.destination.exists():
             self.temporary.replace(self.destination)
             return
-        for old in list(self.destination.iterdir()):
+        for old in sorted(self.destination.iterdir()):
             if _FRAME_NAME.fullmatch(old.name):
                 old.unlink()
-        for new in list(self.temporary.iterdir()):
+        for new in sorted(self.temporary.iterdir()):
             new.replace(self.destination / new.name)
 
     def discard(self) -> None:
@@ -439,8 +439,9 @@ class ExportQueue:
             self._finish_active()
 
     def run_all(self) -> None:
-        while self.step():
-            pass
+        working = True
+        while working:
+            working = self.step()
 
     def _job(self, job_id: str) -> ExportJob:
         return next(j for j in self.jobs if j.id == job_id)

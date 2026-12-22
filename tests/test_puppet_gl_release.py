@@ -48,8 +48,9 @@ def test_buffer_cache_clears_despite_a_dead_context(monkeypatch):
 
 def test_buffer_cache_propagates_an_unexpected_error(monkeypatch):
     monkeypatch.setattr(render_mod, "glDeleteBuffers", _raise(TypeError("bad id list")))
+    canvas = _buffers()
     with pytest.raises(TypeError):
-        PuppetCanvasRenderMixin._invalidate_buffer_cache(_buffers())
+        PuppetCanvasRenderMixin._invalidate_buffer_cache(canvas)
 
 
 def test_texture_cache_clears_despite_a_dead_context(monkeypatch):
@@ -61,5 +62,6 @@ def test_texture_cache_clears_despite_a_dead_context(monkeypatch):
 
 def test_texture_cache_propagates_an_unexpected_error(monkeypatch):
     monkeypatch.setattr(render_mod, "glDeleteTextures", _raise(TypeError("bad id list")))
+    canvas = _textures()
     with pytest.raises(TypeError):
-        PuppetCanvasRenderMixin._invalidate_texture_cache(_textures())
+        PuppetCanvasRenderMixin._invalidate_texture_cache(canvas)

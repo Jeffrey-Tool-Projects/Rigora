@@ -14,9 +14,11 @@ from rigora.puppet.canvas import _fit_scale_and_pan
 ])
 def test_keeps_aspect_and_centres(doc, target, expected):
     scale, pan_x, pan_y = _fit_scale_and_pan(doc, *target)
-    assert (scale, pan_x, pan_y) == pytest.approx(expected)
+    view = (scale, pan_x, pan_y)
+    assert view == pytest.approx(expected)
     width, height = target
-    assert doc[0] * scale <= width + 1e-9 and doc[1] * scale <= height + 1e-9
+    assert doc[0] * scale <= width + 1e-9
+    assert doc[1] * scale <= height + 1e-9
 
 
 @pytest.mark.parametrize("doc", [(0, 100), (100, 0), (-5, 10), (0, 0)])

@@ -257,9 +257,8 @@ def test_blink_runs_multiple_cycles_against_competing_writer(qapp):
         )
         early = [t for t in closes if t < 100]
         late = [t for t in closes if t > 100]
-        assert early and late, (
-            f"only one blink fired: early={early}, late={late}"
-        )
+        assert early, f"only one blink fired: early={early}, late={late}"
+        assert late, f"only one blink fired: early={early}, late={late}"
     finally:
         canvas.deleteLater()
 

@@ -52,8 +52,9 @@ def test_curve_errors_identify_field_entry_and_stop(field, value_key, value, fau
         del broken["stops"][1][value_key]
     drawable = _drawable()
     drawable[field] = [entry, broken]
+    data = _archive(drawable=drawable)
     with pytest.raises(PuppetFormatError) as error:
-        from_zip_bytes(_archive(drawable=drawable))
+        from_zip_bytes(data)
     location = f"{field}[1]" + (".stops[1]" if fault == "stop" else "")
     assert str(error.value) == f"drawable 'face' {location} {suffix[fault]}"
 
@@ -95,6 +96,7 @@ def test_named_entries_keep_manifest_order_and_duplicates(field, label, payload)
     assert [entry.name for entry in loaded] == names
     assert loaded[0] is not loaded[2]
     del entries[f"{field}/first.json"]
+    data = _archive(manifest={field: names}, **entries)
     with pytest.raises(PuppetFormatError) as error:
-        from_zip_bytes(_archive(manifest={field: names}, **entries))
+        from_zip_bytes(data)
     assert str(error.value) == f"{label} 'first' listed but {field}/first.json missing"

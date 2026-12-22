@@ -118,7 +118,7 @@ class Session:
                     self.ranges[p] = [min(low, v), max(high, v)]
             self.last_state = state
             self.read_commands()
-        except Exception:   # noqa: BLE001 - keep the session alive, report everything
+        except Exception:   # noqa: BLE001 - the session goes on and logs it
             self.log("error", traceback=traceback.format_exc())
 
     def read_commands(self) -> None:

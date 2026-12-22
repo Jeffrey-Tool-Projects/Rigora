@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import zipfile
 from collections.abc import Callable
 from typing import TypeVar
@@ -77,6 +78,7 @@ def _finite_float(text: str) -> float:
 
 
 _DIGIT_MAP = bytes(49 if 48 <= i <= 57 else 48 for i in range(256))   # digit -> "1"
+_LONG_EXPONENT = re.compile(rb"\+?(\d{3,})")
 _LIMIT = 100
 
 
@@ -92,13 +94,8 @@ def _may_overflow(data: bytes) -> bool:
     for marker in (b"e", b"E"):
         pos = data.find(marker)
         while pos >= 0:
-            start = pos + 1
-            if start < len(data) and data[start] == 43:          # "+"
-                start += 1
-            end = start
-            while end < len(data) and 48 <= data[end] <= 57:
-                end += 1
-            if end > start and int(data[start:end]) >= _LIMIT:
+            exponent = _LONG_EXPONENT.match(data, pos + 1)
+            if exponent and int(exponent[1]) >= _LIMIT:
                 return True
             pos = data.find(marker, pos + 1)
     return False

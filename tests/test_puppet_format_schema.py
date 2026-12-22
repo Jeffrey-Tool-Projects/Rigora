@@ -169,8 +169,10 @@ def test_a_good_file_is_valid(tmp_path):
     path = tmp_path / "good.puppet"
     save_puppet(_rigged_doc(), path)
     report = check_puppet_file(path)
-    assert report["valid"] and report["version"] == 1
-    assert report["schema_errors"] == [] and report["load_error"] is None
+    assert report["valid"]
+    assert report["version"] == 1
+    assert report["schema_errors"] == []
+    assert report["load_error"] is None
     assert all({"severity", "code", "message", "location"} <= set(i) for i in report["issues"])
 
 
@@ -214,7 +216,8 @@ def test_a_file_that_is_no_zip(tmp_path):
     path.write_bytes(b"not a zip")
     report = check_puppet_file(path)
     assert report["load_error"].startswith("not a readable zip archive")
-    assert report["valid"] is False and report["version"] is None
+    assert report["valid"] is False
+    assert report["version"] is None
 
 
 def test_a_newer_format_version_is_reported(tmp_path):
@@ -276,7 +279,8 @@ def test_the_reference_reader_reads_what_imervue_writes(tmp_path):
     puppet = reader.read_puppet(str(path))
     assert puppet["manifest"]["version"] == 1
     assert set(puppet["motions"]) == {m.name for m in _rigged_doc().motions}
-    assert puppet["textures"] and puppet["physics"] is not None
+    assert puppet["textures"]
+    assert puppet["physics"] is not None
     assert "drawables" in reader.summary(puppet)
 
 
@@ -290,5 +294,6 @@ def test_the_reference_reader_refuses_other_files(tmp_path):
         reader.read_puppet(str(wrong_type))
     manifest = copy.deepcopy(_manifest(new_blank()))
     manifest["version"] = 2
+    path = str(_zip(tmp_path, manifest))
     with pytest.raises(ValueError, match="version 2"):
-        reader.read_puppet(str(_zip(tmp_path, manifest)))
+        reader.read_puppet(path)

@@ -94,7 +94,8 @@ def test_close_workspace_respects_cancel_and_shuts_down():
         def shutdown(self):
             calls.append("shutdown")
 
-    assert host_api.close_workspace(Workspace(False)) is False and calls == ["confirm"]
+    assert host_api.close_workspace(Workspace(False)) is False
+    assert calls == ["confirm"]
     assert host_api.close_workspace(Workspace(True)) is True
     assert calls == ["confirm", "confirm", "shutdown"]
 
@@ -140,5 +141,6 @@ def test_example_adapter_loads_checks_and_unloads(tmp_path):
         def require(major, minor=0):
             raise host_api.HostApiError("too old")
 
+    adapter = module.ExampleAdapter()
     with pytest.raises(host_api.HostApiError):
-        module.ExampleAdapter().load(OldRigora)
+        adapter.load(OldRigora)

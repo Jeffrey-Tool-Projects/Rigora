@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
+IMERU = EXAMPLES / "puppet/imeru.puppet"
 
 
 def rigora(*args: str) -> dict:
@@ -57,7 +58,7 @@ def basic(out: Path) -> dict:
 
 def advanced_rig(out: Path) -> dict:
     """The bundled Imeru rig: deformers, morphs, physics; diagnose and repair."""
-    rig = EXAMPLES / "puppet/imeru.puppet"
+    rig = IMERU
     info = rigora("puppet-inspect", str(rig))
     doctor = rigora("rig-doctor", str(rig))
     errors = [f for f in doctor["findings"] if f.get("severity") == "error"]
@@ -77,7 +78,7 @@ def animation(out: Path, render: bool) -> dict:
     sys.path.insert(0, str(ROOT))
     from rigora.puppet.document import Clip, Composition, CompositionLayer
     from rigora.puppet.document_io import load_puppet, save_puppet
-    document = load_puppet(EXAMPLES / "puppet/imeru.puppet")
+    document = load_puppet(IMERU)
     document.compositions = [Composition("hello", 4.0, [
         CompositionLayer("body", [Clip("idle_breath", loop=True, length=4.0),
                                   Clip("wave", start=0.5, fade_in=0.3, fade_out=0.3)]),
@@ -114,7 +115,7 @@ def live(out: Path) -> dict:
     profile = InputProfile.from_dict(json.loads(
         (EXAMPLES / "live/desk.input-profile.json").read_text(encoding="utf-8")))
     expect(profile.name == "Desk" and "ParamAngleX" in profile.channels, "profile not read")
-    values = vts_client.run_offline(load_puppet(EXAMPLES / "puppet/imeru.puppet"), seconds=1.0)
+    values = vts_client.run_offline(load_puppet(IMERU), seconds=1.0)
     expect(abs(values["ParamAngleX"]) > 0.01, f"tracker did not move the head: {values}")
     return {"frames_sent": vts_client.FRAMES_PER_SECOND, "angle_x": round(values["ParamAngleX"],
                                                                           3)}
@@ -126,7 +127,7 @@ def desktop_pet(out: Path) -> dict:
     from rigora.desktop_pet.pet_behavior import BehaviorEngine, validate
     from rigora.desktop_pet.pet_script import load_script
     from rigora.puppet.document_io import load_puppet
-    document = load_puppet(EXAMPLES / "puppet/imeru.puppet")
+    document = load_puppet(IMERU)
     context = {"motions": {m.name for m in document.motions},
                "groups": {m.group for m in document.motions if m.group},
                "expressions": {e.name for e in document.expressions},

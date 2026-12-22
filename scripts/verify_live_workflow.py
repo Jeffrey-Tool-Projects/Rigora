@@ -133,33 +133,53 @@ class _Camera:
         self.released = True
 
 
-def _check_webcam(editor, loop, report):
-    from rigora.puppet import webcam_tracker as wt
-    from rigora.puppet.input_calibration import Calibrator, ChannelCalibration, \
-        parameter_ranges
-    from rigora.puppet.webcam_status import WebcamPhase
+class _WebcamCheck:
+    """The tracker, its supervisor and calibration behind scripted capture devices."""
 
-    canvas, tracker = editor.canvas(), editor._webcam   # noqa: SLF001
-    plan = {"frames": 40, "face": True}
-    cameras: list[_Camera] = []
+    ANGLE = 14.0      # what the stand-in face reports for ParamAngleX
 
-    def capture(index):
-        camera = _Camera(index, plan["frames"])
-        cameras.append(camera)
-        return camera
+    def __init__(self, editor, loop):
+        self.editor, self.loop = editor, loop
+        self.canvas, self.tracker = editor.canvas(), editor._webcam   # noqa: SLF001
+        self.supervisor = editor._webcam_supervisor   # noqa: SLF001
+        self.frames, self.face_visible = 40, True
+        self.cameras: list[_Camera] = []
 
-    fake_cv2 = SimpleNamespace(VideoCapture=capture, cvtColor=lambda f, _c: f, COLOR_BGR2RGB=4)
-    face = np.zeros((478, 3))
-    with ExitStack() as stack:
-        stack.enter_context(_stub_modules(cv2=fake_cv2,
-                                          mediapipe=_module("mediapipe")))
-        stack.enter_context(patch.object(wt, "_build_face_landmarker",
-                                         lambda: SimpleNamespace(close=lambda: None)))
-        stack.enter_context(patch.object(
-            wt, "_detect_face", lambda *_a: face if plan["face"] else None))
-        stack.enter_context(patch.object(wt, "landmarks_to_params",
-                                         lambda _l: {"ParamAngleX": 14.0}))
-        profile = editor._input_profile   # noqa: SLF001
+    def _capture(self, index):
+        self.cameras.append(_Camera(index, self.frames))
+        return self.cameras[-1]
+
+    def _detect_face(self, *_frame):
+        """The landmarks of a face, as long as one is in view."""
+        return np.zeros((478, 3)) if self.face_visible else None
+
+    @contextmanager
+    def stand_ins(self):
+        from rigora.puppet import webcam_tracker as wt
+        fake_cv2 = SimpleNamespace(VideoCapture=self._capture, cvtColor=lambda f, _c: f,
+                                   COLOR_BGR2RGB=4)
+        with ExitStack() as stack:
+            stack.enter_context(_stub_modules(cv2=fake_cv2, mediapipe=_module("mediapipe")))
+            stack.enter_context(patch.object(
+                wt, "_build_face_landmarker",
+                return_value=SimpleNamespace(close=lambda: None)))
+            stack.enter_context(patch.object(wt, "_detect_face", self._detect_face))
+            stack.enter_context(patch.object(
+                wt, "landmarks_to_params", return_value={"ParamAngleX": self.ANGLE}))
+            yield
+
+    def angle(self) -> float:
+        return self.canvas.parameter_values()["ParamAngleX"]
+
+    def running(self) -> bool:
+        from rigora.puppet.webcam_status import WebcamPhase
+        return self.tracker.status().phase == WebcamPhase.RUNNING
+
+    def check_calibration(self) -> dict:
+        from rigora.puppet.input_calibration import Calibrator, ChannelCalibration, \
+            parameter_ranges
+        canvas, tracker = self.canvas, self.tracker
+        profile = self.editor._input_profile   # noqa: SLF001
         angle = canvas.document().parameter("ParamAngleX")
         sensitivity = 0.5 * (angle.max - angle.default) / 10.0     # lands halfway to max
         profile.channels["ParamAngleX"] = ChannelCalibration(neutral=4.0,
@@ -167,74 +187,88 @@ def _check_webcam(editor, loop, report):
                                                              smoothing=0.0)
         profile.lost_after, profile.return_seconds = 0.2, 0.3
         tracker.set_calibrator(Calibrator(profile, parameter_ranges(canvas.document())))
-        editor._webcam_supervisor.request(True)   # noqa: SLF001
+        self.supervisor.request(True)
         _require(tracker.set_enabled(True), "tracker did not start")
-        expected = angle.default + (14.0 - 4.0) * sensitivity
-        _require(loop.run_until(lambda: abs(canvas.parameter_values()["ParamAngleX"]
-                                            - expected) < 1e-6, 5),
+        expected = angle.default + (self.ANGLE - 4.0) * sensitivity
+        _require(self.loop.run_until(lambda: abs(self.angle() - expected) < 1e-6, 5),
                  "calibrated webcam value never reached the canvas: "
-                 f"{canvas.parameter_values().get('ParamAngleX')} vs {expected}, owners "
-                 f"{canvas.input_arbiter().owners()}, status {tracker.status()}, "
-                 f"rejected {canvas.input_arbiter().rejected}")
-        report["calibrated_value"] = expected
+                 f"{self.angle()} vs {expected}, owners {canvas.input_arbiter().owners()}, "
+                 f"status {tracker.status()}, rejected {canvas.input_arbiter().rejected}")
+        return {"calibrated_value": expected}
+
+    def check_takeover(self) -> dict:
+        """A motion outranks the webcam while it holds the parameter."""
+        canvas = self.canvas
+        lowest = canvas.document().parameter("ParamAngleX").min
         owners = canvas.input_arbiter().owners()
         _require(owners.get("ParamAngleX") == "webcam", f"unexpected owner {owners}")
         with _long_hold(canvas):
-            canvas.submit_input("motion", {"ParamAngleX": angle.min})
-            loop.run_for(0.1)
-            _require(canvas.parameter_values()["ParamAngleX"] == angle.min
+            canvas.submit_input("motion", {"ParamAngleX": lowest})
+            self.loop.run_for(0.1)
+            _require(self.angle() == lowest
                      and canvas.input_arbiter().owners().get("ParamAngleX") == "motion",
                      "motion did not take over from the webcam")
-        report["motion_overrides_webcam"] = True
+        return {"motion_overrides_webcam": True}
 
-        # Unplug: the device stops delivering frames mid-session.
-        plan["frames"] = 60
-        _require(loop.run_until(lambda: tracker.status().phase == WebcamPhase.DEVICE_LOST, 8),
-                 "lost device was not reported")
-        report["device_lost_detected"] = True
-        _require(cameras[0].released, "lost device was not released")
-        _require(loop.run_until(lambda: len(cameras) >= 2
-                                and tracker.status().phase == WebcamPhase.RUNNING, 6),
+    def check_unplugged(self) -> dict:
+        """The device stops delivering frames mid-session and comes back."""
+        from rigora.puppet.webcam_status import WebcamPhase
+        self.frames = 60
+        _require(self.loop.run_until(
+            lambda: self.tracker.status().phase == WebcamPhase.DEVICE_LOST, 8),
+            "lost device was not reported")
+        _require(self.cameras[0].released, "lost device was not released")
+        _require(self.loop.run_until(lambda: len(self.cameras) >= 2 and self.running(), 6),
                  "supervisor did not reconnect the device")
-        report["reconnected_after_seconds"] = editor._webcam_supervisor.delays[0]   # noqa: SLF001
+        return {"device_lost_detected": True,
+                "reconnected_after_seconds": self.supervisor.delays[0]}
 
-        # Face lost: values ease back to the neutral pose (parameter default).
-        plan["face"] = False
-        default = canvas.document().parameter("ParamAngleX").default
-        _require(loop.run_until(lambda: abs(canvas.parameter_values()["ParamAngleX"]
-                                            - default) < 1e-6, 3),
+    def check_lost_face(self) -> dict:
+        """Values ease back to the neutral pose (the parameter's default)."""
+        self.face_visible = False
+        default = self.canvas.document().parameter("ParamAngleX").default
+        _require(self.loop.run_until(lambda: abs(self.angle() - default) < 1e-6, 3),
                  "lost tracking did not return to neutral")
-        report["lost_face_returns_to_neutral"] = True
-        plan["face"] = True
+        self.face_visible = True
+        return {"lost_face_returns_to_neutral": True}
 
-        # Switch device while capturing: stop, release, start on the new index.
-        plan["frames"] = 10_000
-        loop.run_until(lambda: tracker.status().phase == WebcamPhase.RUNNING, 3)
-        before = len(cameras)
-        editor.switch_camera(3)
-        _require(loop.run_until(lambda: len(cameras) > before and cameras[-1].index == 3
-                                and tracker.status().phase == WebcamPhase.RUNNING, 8),
+    def check_switch(self) -> dict:
+        """Switching while capturing stops, releases and starts on the new index."""
+        self.frames = 10_000
+        self.loop.run_until(self.running, 3)
+        before = len(self.cameras)
+        self.editor.switch_camera(3)
+        _require(self.loop.run_until(lambda: len(self.cameras) > before
+                                     and self.cameras[-1].index == 3 and self.running(), 8),
                  "device switch did not restart on the new camera")
-        _require(cameras[before - 1].released, "previous camera was not released on switch")
-        report["device_switch"] = {"to": 3, "previous_released": True}
+        _require(self.cameras[before - 1].released, "previous camera was not released on switch")
+        return {"device_switch": {"to": 3, "previous_released": True}}
 
-        # Sleep/wake: a jump of the wall clock against the monotonic clock.
-        supervisor = editor._webcam_supervisor   # noqa: SLF001
-        supervisor._offset -= 3600   # noqa: SLF001 - as if the machine slept an hour
-        before = len(cameras)
-        _require(loop.run_until(lambda: len(cameras) > before
-                                and tracker.status().phase == WebcamPhase.RUNNING, 8),
+    def check_wake(self) -> dict:
+        """Sleep shows as a jump of the wall clock against the monotonic clock."""
+        self.supervisor._offset -= 3600   # noqa: SLF001 - as if the machine slept an hour
+        before = len(self.cameras)
+        _require(self.loop.run_until(lambda: len(self.cameras) > before and self.running(), 8),
                  "wake from sleep did not restart capture")
-        report["restart_after_wake"] = True
+        return {"restart_after_wake": True}
 
-        editor._webcam_supervisor.request(False)   # noqa: SLF001
-        tracker.set_enabled(False)
-        _require(tracker.wait_released(3.0), "tracker thread did not exit")
-        loop.run_until(lambda: tracker.can_configure(), 2)
-        _require(all(c.released for c in cameras), "a capture was left open")
-        report["threads_released"] = True
-        report["captures_opened"] = len(cameras)
-    canvas.release_input("motion")
+    def check_release(self) -> dict:
+        self.supervisor.request(False)
+        self.tracker.set_enabled(False)
+        _require(self.tracker.wait_released(3.0), "tracker thread did not exit")
+        self.loop.run_until(self.tracker.can_configure, 2)
+        _require(all(c.released for c in self.cameras), "a capture was left open")
+        return {"threads_released": True, "captures_opened": len(self.cameras)}
+
+
+def _check_webcam(editor, loop, report):
+    check = _WebcamCheck(editor, loop)
+    with check.stand_ins():
+        for step in (check.check_calibration, check.check_takeover, check.check_unplugged,
+                     check.check_lost_face, check.check_switch, check.check_wake,
+                     check.check_release):
+            report.update(step())
+    editor.canvas().release_input("motion")
 
 
 def _check_mic(editor, loop, report):
@@ -335,11 +369,76 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _check_vts(editor, loop, report):
-    from PySide6.QtCore import QUrl
-    from PySide6.QtNetwork import QNetworkRequest
-    from PySide6.QtWebSockets import QWebSocket
+class _Plugin:
+    """A VTube Studio plug-in: a real WebSocket client of the local server."""
 
+    def __init__(self, loop, port: int, origin: str | None = None):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtNetwork import QNetworkRequest
+        from PySide6.QtWebSockets import QWebSocket
+        self.loop, self.sock, self.inbox = loop, QWebSocket(), []
+        self.sock.textMessageReceived.connect(lambda text: self.inbox.append(json.loads(text)))
+        request = QNetworkRequest(QUrl(f"ws://127.0.0.1:{port}"))
+        if origin:
+            request.setRawHeader(b"Origin", origin.encode())
+        self.sock.open(request)
+
+    def connected(self) -> bool:
+        return self.sock.state().name == "ConnectedState"
+
+    def ask(self, message_type: str, data: dict) -> dict:
+        count = len(self.inbox)
+        self.sock.sendTextMessage(json.dumps({
+            "apiName": "VTubeStudioPublicAPI", "apiVersion": "1.0", "requestID": "v",
+            "messageType": message_type, "data": data}))
+        _require(self.loop.run_until(lambda: len(self.inbox) > count, 3),
+                 f"no reply to {message_type}")
+        return self.inbox[-1]
+
+    def inject(self, param_id: str, value: float) -> dict:
+        return self.ask("InjectParameterDataRequest",
+                        {"parameterValues": [{"id": param_id, "value": value}]})
+
+    def login(self, name: str) -> _Plugin:
+        _require(self.loop.run_until(self.connected, 3), "native client could not connect")
+        plugin = {"pluginName": name, "pluginDeveloper": "Verify"}
+        token = self.ask("AuthenticationTokenRequest", plugin)["data"]["authenticationToken"]
+        auth = self.ask("AuthenticationRequest", {"authenticationToken": token, **plugin})
+        _require(auth["data"]["authenticated"], "authentication failed")
+        return self
+
+
+def _check_injection(canvas, first: _Plugin, second: _Plugin, param) -> None:
+    """One plug-in drives a parameter; another is refused it meanwhile."""
+    from rigora.puppet import vts_session as vs
+    with _long_hold(canvas):
+        reply = first.inject(param.id, param.max * 0.5)
+        _require(reply["messageType"] == "InjectParameterDataResponse"
+                 and math.isclose(canvas.parameter_values()[param.id], param.max * 0.5),
+                 "injection did not reach the canvas")
+        taken = second.inject(param.id, 0)
+        _require(taken["data"].get("errorID") == vs.ERR_INJECT_PARAM_TAKEN,
+                 "second plug-in was not refused a held parameter")
+
+
+def _check_flood(loop, plugin: _Plugin, param) -> int:
+    """Too many requests are refused without keeping the editor busy."""
+    from rigora.puppet import vts_session as vs
+    loop.longest_cpu = 0.0
+    burst = int(vs.INJECT_BURST)
+    for _ in range(burst + 40):
+        plugin.sock.sendTextMessage(json.dumps({
+            "messageType": "InjectParameterDataRequest",
+            "data": {"parameterValues": [{"id": param.id, "value": 0.1}]}}))
+    loop.run_until(lambda: len(plugin.inbox) > burst + 30, 5)
+    limited = sum(1 for m in plugin.inbox if m["data"].get("errorID") == vs.ERR_RATE_LIMITED)
+    _require(limited > 0, "flooding was not rate limited")
+    _require(loop.longest_cpu < 0.5,
+             f"VTS flood kept the GUI busy for {loop.longest_cpu:.3f}s at a time")
+    return limited
+
+
+def _check_vts(editor, loop, report):
     from rigora.puppet import vts_session as vs
     from rigora.puppet.vts_api import VTubeStudioServer
     canvas = editor.canvas()
@@ -348,69 +447,19 @@ def _check_vts(editor, loop, report):
     _require(server.set_enabled(True), "VTS server did not listen")
     _require(server._server.serverAddress().toString() == "127.0.0.1",   # noqa: SLF001
              "VTS server is not bound to localhost")
-
-    def client(origin=None):
-        sock, inbox = QWebSocket(), []
-        sock.textMessageReceived.connect(lambda text: inbox.append(json.loads(text)))
-        request = QNetworkRequest(QUrl(f"ws://127.0.0.1:{port}"))
-        if origin:
-            request.setRawHeader(b"Origin", origin.encode())
-        sock.open(request)
-        return sock, inbox
-
-    def ask(sock, inbox, message_type, data=None):
-        count = len(inbox)
-        sock.sendTextMessage(json.dumps({"apiName": "VTubeStudioPublicAPI", "apiVersion": "1.0",
-                                         "requestID": "v", "messageType": message_type,
-                                         "data": data or {}}))
-        _require(loop.run_until(lambda: len(inbox) > count, 3), f"no reply to {message_type}")
-        return inbox[-1]
-
-    def login(name):
-        sock, inbox = client()
-        _require(loop.run_until(lambda: sock.state().name == "ConnectedState", 3),
-                 "native client could not connect")
-        token = ask(sock, inbox, "AuthenticationTokenRequest", {
-            "pluginName": name, "pluginDeveloper": "Verify"})["data"]["authenticationToken"]
-        auth = ask(sock, inbox, "AuthenticationRequest", {
-            "authenticationToken": token, "pluginName": name, "pluginDeveloper": "Verify"})
-        _require(auth["data"]["authenticated"], "authentication failed")
-        return sock, inbox
-
     param = canvas.document().parameter("ParamAngleY")
-    first, first_inbox = login("Verify one")
-    second, second_inbox = login("Verify two")
-    with _long_hold(canvas):
-        reply = ask(first, first_inbox, "InjectParameterDataRequest", {
-            "parameterValues": [{"id": param.id, "value": param.max * 0.5}]})
-        _require(reply["messageType"] == "InjectParameterDataResponse"
-                 and math.isclose(canvas.parameter_values()[param.id], param.max * 0.5),
-                 "injection did not reach the canvas")
-        taken = ask(second, second_inbox, "InjectParameterDataRequest", {
-            "parameterValues": [{"id": param.id, "value": 0}]})
-        _require(taken["data"].get("errorID") == vs.ERR_INJECT_PARAM_TAKEN,
-                 "second plug-in was not refused a held parameter")
-    loop.longest_cpu = 0.0
-    for _ in range(int(vs.INJECT_BURST) + 40):
-        first.sendTextMessage(json.dumps({"messageType": "InjectParameterDataRequest",
-                                          "data": {"parameterValues": [
-                                              {"id": param.id, "value": 0.1}]}}))
-    loop.run_until(lambda: len(first_inbox) > int(vs.INJECT_BURST) + 30, 5)
-    limited = sum(1 for m in first_inbox if m["data"].get("errorID") == vs.ERR_RATE_LIMITED)
-    _require(limited > 0, "flooding was not rate limited")
-    _require(loop.longest_cpu < 0.5,
-             f"VTS flood kept the GUI busy for {loop.longest_cpu:.3f}s at a time")
+    first, second = (_Plugin(loop, port).login(name) for name in ("Verify one", "Verify two"))
+    _check_injection(canvas, first, second, param)
+    limited = _check_flood(loop, first, param)
     revoked = server.revoke_tokens()
-    after = ask(first, first_inbox, "InjectParameterDataRequest", {
-        "parameterValues": [{"id": param.id, "value": 0}]})
+    after = first.inject(param.id, 0)
     _require(after["data"].get("errorID") == vs.ERR_REQUIRES_AUTHENTICATION,
              "revoked token still worked")
-    web, _ = client("https://example.invalid")
+    web = _Plugin(loop, port, "https://example.invalid")
     loop.run_for(0.5)
-    _require(web.state().name != "ConnectedState" and server.session_count() == 2,
-             "a web origin got a session")
-    for sock in (first, second, web):
-        sock.close()
+    _require(not web.connected() and server.session_count() == 2, "a web origin got a session")
+    for plugin in (first, second, web):
+        plugin.sock.close()
     loop.run_for(0.2)
     server.set_enabled(False)
     report["vts_api"] = {"port_bound": "127.0.0.1", "inject": True, "param_taken_refused": True,

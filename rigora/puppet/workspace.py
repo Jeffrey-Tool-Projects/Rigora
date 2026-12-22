@@ -195,6 +195,9 @@ class PuppetWorkspace(
             language_wrapper.language_word_dict.get(key, fallback).format(**fmt),
         )
 
+    def _announce_no_document(self) -> None:
+        self._announce("puppet_rig_no_doc", "Open a puppet first.")
+
     def input_engine(self) -> InputEngine:
         return self._input_engine
 

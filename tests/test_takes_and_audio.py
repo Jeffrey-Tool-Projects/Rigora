@@ -51,7 +51,8 @@ def motion(name="take", seconds=2.0, **kwargs):
 def test_take_records_round_trip_and_validate():
     m = motion(take=new_take_info("live recording", fps=30, inputs=["webcam", "mouse"],
                                   captured_seconds=2.04))
-    assert len(m.take["id"]) == 32 and m.take["inputs"] == ["mouse", "webcam"]
+    assert len(m.take["id"]) == 32
+    assert m.take["inputs"] == ["mouse", "webcam"]
     doc = PuppetDocument(parameters=[Parameter("P", 0, 1, 0)], motions=[m])
     archive = to_zip_bytes(doc)
     assert from_zip_bytes(archive).motions[0].take == m.take
@@ -71,8 +72,9 @@ def test_name_conflicts_are_explicit():
     assert store_take(doc, replacement, "replace") == "wave"
     assert [m.name for m in doc.motions] == ["wave (2)", "wave"]
     assert doc.motions[1].take["replaced"] == old_id
+    take = motion("x")
     with pytest.raises(ValueError):
-        store_take(doc, motion("x"), "merge")
+        store_take(doc, take, "merge")
 
 
 class _Recorder(PuppetMotionRecordMixin, PuppetAudioMixin, QWidget):
@@ -108,7 +110,8 @@ def test_recording_over_a_name_asks_and_is_undoable(qapp, choice, names):
     stored = host.store_motion_take(motion("wave", take=new_take_info("live recording")))
     assert [m.name for m in host.session.document.motions] == names
     if choice == "discard":
-        assert stored is None and not host.session.dirty
+        assert stored is None
+        assert not host.session.dirty
     else:
         host.session.undo()
         assert [m.name for m in host.session.document.motions] == ["wave"]
@@ -118,8 +121,10 @@ def test_recording_over_a_name_asks_and_is_undoable(qapp, choice, names):
 def test_lipsync_options_waveform_and_missing_sound(qapp, tmp_path):
     path = wav(tmp_path / "line.wav")
     peaks, seconds = waveform_peaks(path, buckets=100)
-    assert seconds == pytest.approx(1.0) and len(peaks) == 100
-    assert max(high for _, high in peaks[:15]) == 0.0 and max(h for _, h in peaks) > 0.4
+    assert seconds == pytest.approx(1.0)
+    assert len(peaks) == 100
+    assert max(high for _, high in peaks[:15]) == 0.0
+    assert max(h for _, h in peaks) > 0.4
     plain = lipsync_motion(path, name="a", param_id="M", fps=30)
     early = lipsync_motion(path, name="b", param_id="M", fps=30, lead=0.1)
     first_open = lambda m: next(s.p0[0] for s in m.tracks[0].segments if s.p1[1] > 0)  # noqa: E731
@@ -149,7 +154,8 @@ def test_lipsync_options_waveform_and_missing_sound(qapp, tmp_path):
     host.session.undo()
     assert host.session.document.motions[0].sound_path == str(tmp_path / "x.wav")
     stored = host._add_lipsync_motion(path, Parameter("M", 0, 1, 0), conflict="rename")   # noqa: SLF001
-    assert stored == "lipsync_line" and host.selected == ["lipsync_line"]
+    assert stored == "lipsync_line"
+    assert host.selected == ["lipsync_line"]
     host.deleteLater()
 
 
@@ -228,7 +234,8 @@ def test_sound_follows_pause_seek_loop_and_drift(qapp, tmp_path, monkeypatch):
     player._on_tick()   # noqa: SLF001
     assert player.elapsed() % 2.0 == pytest.approx(0.9)
     player.shutdown()
-    assert media.calls[-2:] == ["stop", "deleted"] and player._sound_effect is None   # noqa: SLF001
+    assert media.calls[-2:] == ["stop", "deleted"]
+    assert player._sound_effect is None   # noqa: SLF001
     player.set_motion(motion(sound_path=str(tmp_path / "none.wav")))
     assert player.sound_status() == "missing"
     player.deleteLater()

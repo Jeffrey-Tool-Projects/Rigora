@@ -17,7 +17,10 @@ Rules every command here follows:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack
+
+if TYPE_CHECKING:
+    from rigora.puppet.offline_export import ExportSettings, FrameSource
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -240,46 +243,70 @@ def gl_available() -> bool:
     return bool(ok)
 
 
+class RenderOptions(TypedDict, total=False):
+    """How :func:`export_animation` renders; the defaults are :data:`_RENDER_DEFAULTS`."""
+    width: int
+    height: int
+    fps: float
+    start: float
+    end: float | None
+    format: str
+    transparent: bool
+    physics_warmup: float
+
+
+_RENDER_DEFAULTS: RenderOptions = {
+    "width": 1024, "height": 1024, "fps": 30.0, "start": 0.0, "end": None,
+    "format": "png_sequence", "transparent": True, "physics_warmup": 1.0}
+
+
+def _render_settings(options: RenderOptions, overwrite: bool) -> ExportSettings:
+    from rigora.puppet.offline_export import ExportSettings
+    unknown = options.keys() - _RENDER_DEFAULTS.keys()
+    if unknown:
+        raise TypeError(f"export_animation() got an unexpected argument {min(unknown)!r}")
+    values = {**_RENDER_DEFAULTS, **options}
+    background = (0.0, 0.0, 0.0, 0.0) if values.pop("transparent") else (1.0, 1.0, 1.0, 1.0)
+    return ExportSettings(background=background, conflict="overwrite" if overwrite else "fail",
+                          **values)
+
+
+def _frame_source(path: str, motion: str | None, composition: str | None) -> FrameSource:
+    from rigora.puppet.offline_export import FrameSource
+    document = _load(path)
+    try:
+        return FrameSource(document, motion=motion) if motion else \
+            FrameSource(document, composition=composition)
+    except ValueError as exc:
+        raise CommandError("not_found", str(exc)) from exc
+
+
 def export_animation(path: str, destination: str, *, motion: str | None = None,
-                     composition: str | None = None, width: int = 1024, height: int = 1024,
-                     fps: float = 30.0, start: float = 0.0, end: float | None = None,
-                     format: str = "png_sequence",   # noqa: A002 - schema field name
-                     transparent: bool = True, overwrite: bool = False,
-                     physics_warmup: float = 1.0, progress=None,
-                     cancelled=None) -> dict[str, Any]:
+                     composition: str | None = None, overwrite: bool = False, progress=None,
+                     cancelled=None, **options: Unpack[RenderOptions]) -> dict[str, Any]:
     """Render a motion or composition offline. Needs a native OpenGL context
     and, for video, the ffmpeg encoder; both are reported when missing."""
     from rigora.puppet.offline_export import (
         DONE,
         ExportCancelledError,
         ExportJob,
-        ExportSettings,
-        FrameSource,
         encoder_capabilities,
         output_path,
         run_steps,
         validate_settings,
     )
+    settings = _render_settings(options, overwrite)
     if (motion is None) == (composition is None):
         raise CommandError("invalid_input", "give exactly one of motion or composition")
-    if format in encoder_capabilities() and not encoder_capabilities()[format]["available"]:
-        raise CommandError("capability_missing", f"the {format} encoder is not installed",
+    encoder = encoder_capabilities().get(settings.format)
+    if encoder is not None and not encoder["available"]:
+        raise CommandError("capability_missing", f"the {settings.format} encoder is not installed",
                            EXIT_CAPABILITY)
-    document = _load(path)
-    try:
-        source = FrameSource(document, motion=motion) if motion else \
-            FrameSource(document, composition=composition)
-    except ValueError as exc:
-        raise CommandError("not_found", str(exc)) from exc
-    background = (0.0, 0.0, 0.0, 0.0) if transparent else (1.0, 1.0, 1.0, 1.0)
-    settings = ExportSettings(width=width, height=height, fps=fps, start=start, end=end,
-                              background=background, format=format,
-                              conflict="overwrite" if overwrite else "fail",
-                              physics_warmup=physics_warmup)
+    source = _frame_source(path, motion, composition)
     problems = validate_settings(settings, source.duration)
     if problems:
         raise CommandError("invalid_input", "; ".join(problems))
-    target = output_path(Path(destination).expanduser(), format)
+    target = output_path(Path(destination).expanduser(), settings.format)
     if not overwrite:
         ensure_absent(target)
     if not gl_available():
@@ -299,4 +326,4 @@ def export_animation(path: str, destination: str, *, motion: str | None = None,
         renderer.close()
     job.state = DONE
     return {"destination": str(job.output), "frames": job.total, "notes": job.notes,
-            "requires": ["opengl"] + (["ffmpeg"] if format in ("mp4", "webm") else [])}
+            "requires": ["opengl"] + (["ffmpeg"] if settings.format in ("mp4", "webm") else [])}

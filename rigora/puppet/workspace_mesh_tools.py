@@ -25,6 +25,9 @@ def _tr(key: str, fallback: str, **fmt) -> str:
     return language_wrapper.language_word_dict.get(key, fallback).format(**fmt)
 
 
+_DELETE_LABEL = "Delete vertices"
+
+
 class PuppetMeshToolsMixin:
     """Mesh and weight commands of :class:`~rigora.puppet.workspace.PuppetWorkspace`."""
 
@@ -33,15 +36,22 @@ class PuppetMeshToolsMixin:
         selection = self._canvas.vertex_selection()
         document = self._canvas.document()
         if document is None or (need_selection and selection is None):
-            self._announce("puppet_mesh_no_selection",
-                           "Turn on Edit mesh and select vertices first.")
+            self._announce_no_selection()
             return None
         drawable = document.drawable(selection[0]) if selection else None
         if drawable is None:
-            self._announce("puppet_mesh_no_selection",
-                           "Turn on Edit mesh and select vertices first.")
+            self._announce_no_selection()
             return None
         return drawable, selection[1], self._canvas.locked_vertices(drawable.id)
+
+    def _announce_no_selection(self) -> None:
+        self._announce("puppet_mesh_no_selection", "Turn on Edit mesh and select vertices first.")
+
+    def _announce_changed(self, changed: list[int] | None) -> list[int] | None:
+        """Say how many vertices a weight edit changed; ``None`` means it did not run."""
+        if changed is not None:
+            self._announce("puppet_mesh_weights_done", "{n} vertices updated.", n=len(changed))
+        return changed
 
     def _run_mesh_edit(self, label: str, edit) -> object:
         """Like the other edits, and what the edit left selected stays selected."""
@@ -58,8 +68,7 @@ class PuppetMeshToolsMixin:
 
     def _mesh_select_all(self) -> None:
         if not self._canvas.select_all_vertices():
-            self._announce("puppet_mesh_no_selection",
-                           "Turn on Edit mesh and select vertices first.")
+            self._announce_no_selection()
 
     def _mesh_lock_selection(self) -> None:
         if self._mesh_target() is not None:
@@ -77,9 +86,7 @@ class PuppetMeshToolsMixin:
         drawable, selection, locked = target
         changed = self._run_mesh_edit("Normalize weights", lambda: normalize_weights(
             drawable, selection=selection, locked=locked))
-        if changed is not None:
-            self._announce("puppet_mesh_weights_done", "{n} vertices updated.", n=len(changed))
-        return changed
+        return self._announce_changed(changed)
 
     def mesh_smooth_weights(self, strength: float = 0.5, iterations: int = 2) -> list[int] | None:
         target = self._mesh_target()
@@ -88,9 +95,7 @@ class PuppetMeshToolsMixin:
         drawable, selection, locked = target
         changed = self._run_mesh_edit("Smooth weights", lambda: smooth_weights(
             drawable, selection, iterations=iterations, strength=strength, locked=locked))
-        if changed is not None:
-            self._announce("puppet_mesh_weights_done", "{n} vertices updated.", n=len(changed))
-        return changed
+        return self._announce_changed(changed)
 
     def _mirror_axis(self) -> float:
         document = self._canvas.document()
@@ -103,9 +108,7 @@ class PuppetMeshToolsMixin:
         drawable, _selection, locked = target
         changed = self._run_mesh_edit("Mirror weights", lambda: mirror_weights(
             drawable, self._mirror_axis(), source_side=source_side, locked=locked))
-        if changed is not None:
-            self._announce("puppet_mesh_weights_done", "{n} vertices updated.", n=len(changed))
-        return changed
+        return self._announce_changed(changed)
 
     def mesh_mirror_vertices(self) -> list[int] | None:
         target = self._mesh_target()
@@ -124,12 +127,12 @@ class PuppetMeshToolsMixin:
         impact = topology_impact(drawable, remove)
         if impact.blocked:
             self._announce("puppet_mesh_failed", "{label} failed: {error}",
-                           label=edit_label("Delete vertices"),
+                           label=edit_label(_DELETE_LABEL),
                            error="; ".join(impact.blocked))
             return False
         if confirm and not self._confirm_topology(impact):
             return False
-        if self._run_mesh_edit("Delete vertices",
+        if self._run_mesh_edit(_DELETE_LABEL,
                                lambda: delete_vertices(drawable, remove)) is None:
             return False
         self._canvas.clear_vertex_selection()

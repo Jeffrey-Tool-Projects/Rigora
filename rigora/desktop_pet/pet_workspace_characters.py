@@ -7,10 +7,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
+    QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -19,12 +21,18 @@ from PySide6.QtWidgets import (
 
 from rigora.desktop_pet import pet_roster
 from rigora.desktop_pet import settings as pet_settings
+from rigora.desktop_pet.llm_dialogue import DEFAULT_BASE_URL, DEFAULT_MODEL
 from rigora.desktop_pet.pet_companions import CompanionManager
-from rigora.desktop_pet.pet_workspace_toggles import _tr
+from rigora.desktop_pet.pet_workspace_toggles import _set_quietly, _tr
 from rigora.gui.file_filters import translated_filter
+from rigora.system.local_llm import validate_base_url
 
 logger = logging.getLogger(__name__)
 STATS_REFRESH_MS = 2000
+
+
+def _name_prompt() -> str:
+    return _tr("desktop_pet_character_name", "Name:")
 
 
 class PetWorkspaceCharactersMixin:
@@ -37,9 +45,11 @@ class PetWorkspaceCharactersMixin:
         self._screen_watcher = None
 
     def _build_characters_group(self) -> QGroupBox:
+        from rigora.system.ui_scale import scaled_px
         group = QGroupBox(_tr("desktop_pet_group_characters", "Characters"))
         layout = QVBoxLayout(group)
         self._character_list = QListWidget()
+        self._character_list.setMaximumHeight(scaled_px(120))   # leaves room for the dialogue
         self._character_list.currentItemChanged.connect(lambda *_: self._show_character())
         layout.addWidget(self._character_list)
         buttons = (
@@ -74,9 +84,24 @@ class PetWorkspaceCharactersMixin:
 
     def _build_dialogue_box(self) -> QGroupBox:
         box = QGroupBox(_tr("desktop_pet_dialogue", "Local LLM dialogue"))
+        self._dialogue_box = box
         layout = QVBoxLayout(box)
+        self._llm_enabled = QCheckBox(_tr("desktop_pet_llm_enabled",
+                                          "Ask a local model for a fresh line on a click"))
+        self._llm_enabled.toggled.connect(self._enable_llm)
+        layout.addWidget(self._llm_enabled)
+        form = QFormLayout()
+        self._llm_server, self._llm_model = QLineEdit(), QLineEdit()
+        self._llm_server.setPlaceholderText(DEFAULT_BASE_URL)
+        self._llm_model.setPlaceholderText(DEFAULT_MODEL)
+        for field in (self._llm_server, self._llm_model):
+            field.editingFinished.connect(self._save_llm_server)
+        form.addRow(_tr("desktop_pet_llm_server", "Server:"), self._llm_server)
+        form.addRow(_tr("desktop_pet_llm_model", "Model:"), self._llm_model)
+        layout.addLayout(form)
         self._llm_status = QLabel()
         layout.addWidget(self._llm_status)
+        self._llm_buttons: list[QPushButton] = []
         row = QHBoxLayout()
         for key, fallback, slot in (
                 ("desktop_pet_llm_check", "Check connection", self._check_llm),
@@ -85,6 +110,7 @@ class PetWorkspaceCharactersMixin:
             button = QPushButton(_tr(key, fallback))
             button.clicked.connect(slot)
             row.addWidget(button)
+            self._llm_buttons.append(button)
         layout.addLayout(row)
         self._llm_keep = QCheckBox(_tr("desktop_pet_llm_keep_history",
                                        "Keep conversation history between sessions"))
@@ -124,9 +150,9 @@ class PetWorkspaceCharactersMixin:
     def _show_character(self) -> None:
         pet_id = self._selected_character()
         window = self._companions.window(pet_id) if pet_id else None
+        self._show_dialogue(pet_id, window)
         if window is None or not hasattr(window, "resource_stats"):
             self._character_stats.setText("")
-            self._llm_status.setText("")
             self._stats_timer.stop()
             return
         stats = window.resource_stats()
@@ -137,21 +163,34 @@ class PetWorkspaceCharactersMixin:
             mib=stats["texture_bytes"] / 1048576,
             interval=f"{stats['frame_interval_ms']} ms" if stats["frame_interval_ms"] else "—",
             **{k: v for k, v in stats.items() if k not in ("frame_interval_ms",)}))
-        state, detail = window._llm.status()   # noqa: SLF001
+        if not self._stats_timer.isActive():
+            self._stats_timer.start()
+
+    def _show_dialogue(self, pet_id: str | None, window) -> None:
+        """Show the dialogue settings of ``pet_id``; the buttons need it running."""
+        self._dialogue_box.setEnabled(pet_id is not None)
+        llm = getattr(window, "_llm", None)
+        for button in self._llm_buttons:
+            button.setEnabled(llm is not None)
+        saved = pet_settings.load(pet_id) if pet_id is not None else {}
+        _set_quietly(self._llm_enabled, saved.get("llm_enabled", False))
+        _set_quietly(self._llm_keep, saved.get("llm_keep_history", False))
+        for field, key in ((self._llm_server, "llm_base_url"), (self._llm_model, "llm_model")):
+            if not field.hasFocus():        # the refresh timer must not undo typing
+                field.setText(str(saved.get(key, "")))
+        if llm is None:
+            self._llm_status.setText("")
+            return
+        state, detail = llm.status()
         self._llm_status.setText(
             _tr("desktop_pet_llm_status", "Dialogue: {state} {detail}")
             .format(state=_tr(f"desktop_pet_llm_state_{state}", state), detail=detail))
-        self._llm_keep.blockSignals(True)
-        self._llm_keep.setChecked(window._llm.keeps_history())   # noqa: SLF001
-        self._llm_keep.blockSignals(False)
-        if not self._stats_timer.isActive():
-            self._stats_timer.start()
 
     # ---- actions ---------------------------------------------------------------
 
     def _add_character(self) -> None:
         name, ok = QInputDialog.getText(self, _tr("desktop_pet_character_add", "Add…"),
-                                        _tr("desktop_pet_character_name", "Name:"))
+                                        _name_prompt())
         if not ok or not name.strip():
             return
         source = self._selected_character()
@@ -188,7 +227,7 @@ class PetWorkspaceCharactersMixin:
             return
         name, ok = QInputDialog.getItem(self, _tr("desktop_pet_character_copy",
                                                   "Copy settings from…"),
-                                        _tr("desktop_pet_character_name", "Name:"),
+                                        _name_prompt(),
                                         [c.name for c in others], 0, False)
         if ok:
             source = next(c.id for c in others if c.name == name)
@@ -225,7 +264,7 @@ class PetWorkspaceCharactersMixin:
 
     def _save_layout(self) -> None:
         name, ok = QInputDialog.getText(self, _tr("desktop_pet_layout_save", "Save layout…"),
-                                        _tr("desktop_pet_character_name", "Name:"))
+                                        _name_prompt())
         if not ok or not name.strip():
             return
         try:
@@ -240,7 +279,7 @@ class PetWorkspaceCharactersMixin:
             return
         name, ok = QInputDialog.getItem(self, _tr("desktop_pet_layout_restore",
                                                   "Restore layout…"),
-                                        _tr("desktop_pet_character_name", "Name:"),
+                                        _name_prompt(),
                                         names, 0, False)
         if ok:
             self._companions.restore_layout(name)
@@ -254,6 +293,37 @@ class PetWorkspaceCharactersMixin:
     def _selected_llm(self):
         window = self._companions.window(self._selected_character() or "")
         return getattr(window, "_llm", None)
+
+    def _report_bad_llm_server(self) -> None:
+        self._set_status_text(_tr(
+            "desktop_pet_llm_bad_server",
+            "The dialogue server must be http:// on this computer or an https:// address"))
+
+    def _enable_llm(self, enabled: bool) -> None:
+        pet_id, llm = self._selected_character(), self._selected_llm()
+        if pet_id is None:
+            return
+        if llm is None:         # not running: it starts with what is saved
+            pet_settings.update(pet_id, llm_enabled=enabled)
+        elif not llm.set_enabled(enabled):
+            self._report_bad_llm_server()
+            _set_quietly(self._llm_enabled, False)
+
+    def _save_llm_server(self) -> None:
+        """Save the server and the model; a running character uses them from its next line."""
+        pet_id = self._selected_character()
+        if pet_id is None:
+            return
+        server = self._llm_server.text().strip() or DEFAULT_BASE_URL
+        model = self._llm_model.text().strip() or DEFAULT_MODEL
+        try:
+            validate_base_url(server)
+        except ValueError:
+            self._report_bad_llm_server()
+            server = str(pet_settings.load(pet_id)["llm_base_url"])
+        pet_settings.update(pet_id, llm_base_url=server, llm_model=model)
+        self._llm_server.setText(server)
+        self._llm_model.setText(model)
 
     def _check_llm(self) -> None:
         llm = self._selected_llm()
@@ -274,9 +344,12 @@ class PetWorkspaceCharactersMixin:
             llm.clear_history()
 
     def _keep_llm_history(self, keep: bool) -> None:
-        llm = self._selected_llm()
+        pet_id, llm = self._selected_character(), self._selected_llm()
         if llm is not None:
             llm.set_keep_history(keep)
+        elif pet_id is not None:
+            pet_settings.update(pet_id, llm_keep_history=keep,
+                                **({} if keep else {"llm_history": []}))
 
     def _set_status_text(self, text: str) -> None:
         status = getattr(self, "_status", None)

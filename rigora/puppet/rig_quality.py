@@ -78,6 +78,22 @@ class PoseReport:
         return asdict(self) | {"clean": self.clean, "tears": self.tears}
 
 
+def _note_triangles(report: PoseReport, where: tuple[str, str], before: np.ndarray,
+                    after: np.ndarray) -> None:
+    """Record the triangles that turned over or collapsed at ``(pose, drawable)``."""
+    label, drawable_id = where
+    live = np.abs(before) > 1e-9
+    folded = live & (np.sign(after) != np.sign(before))
+    flipped = int(np.sum(folded & (np.abs(after) > 1e-9)))
+    if flipped:
+        share = float(np.abs(after[folded]).sum() / max(np.abs(before).sum(), 1e-9))
+        report.flipped.setdefault(label, {})[drawable_id] = flipped
+        report.flipped_area.setdefault(label, {})[drawable_id] = share
+    collapsed = int(np.sum(live & (np.abs(after) <= np.abs(before) * _COLLAPSE_RATIO)))
+    if collapsed:
+        report.collapsed.setdefault(label, {})[drawable_id] = collapsed
+
+
 def check_poses(document: PuppetDocument, poses: list[tuple[str, dict]] | None = None
                 ) -> PoseReport:
     report = PoseReport()
@@ -92,17 +108,6 @@ def check_poses(document: PuppetDocument, poses: list[tuple[str, dict]] | None =
                 report.non_finite.append(f"{label}:{drawable.id}")
                 continue
             before, after = rest[drawable.id], _signed_areas(vertices, drawable.indices)
-            if not len(before) or len(after) != len(before):
-                continue
-            live = np.abs(before) > 1e-9
-            flipped = int(np.sum(live & (np.sign(after) != np.sign(before))
-                                 & (np.abs(after) > 1e-9)))
-            collapsed = int(np.sum(live & (np.abs(after) <= np.abs(before) * _COLLAPSE_RATIO)))
-            if flipped:
-                folded = live & (np.sign(after) != np.sign(before))
-                share = float(np.abs(after[folded]).sum() / max(np.abs(before).sum(), 1e-9))
-                report.flipped.setdefault(label, {})[drawable.id] = flipped
-                report.flipped_area.setdefault(label, {})[drawable.id] = share
-            if collapsed:
-                report.collapsed.setdefault(label, {})[drawable.id] = collapsed
+            if len(before) and len(after) == len(before):
+                _note_triangles(report, (label, drawable.id), before, after)
     return report

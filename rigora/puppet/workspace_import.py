@@ -42,6 +42,9 @@ from rigora.puppet.workspace_edits import confirm_dialog
 
 
 logger = logging.getLogger("rigora.puppet.workspace")
+
+_MOC_SUFFIX = ".moc3"
+_MODEL_SUFFIX = ".model3.json"
 # Persisted suppression flag for the Cubism format / SDK advisory. Set
 # to True via the "Don't show this again" checkbox on the notice.
 _CUBISM_NOTICE_KEY = "puppet_cubism_notice_suppressed"
@@ -211,12 +214,12 @@ class PuppetImportMixin:
         """Show what a ``.moc3`` / ``.model3.json`` import will do. Single
         asset files skip the preview: they add exactly one item."""
         lower = path.lower()
-        if not lower.endswith((".moc3", ".model3.json")):
+        if not lower.endswith((_MOC_SUFFIX, _MODEL_SUFFIX)):
             return True
         document = self._canvas.document()
-        merge = lower.endswith(".model3.json") and document is not None
+        merge = lower.endswith(_MODEL_SUFFIX) and document is not None
         try:
-            model3 = path if lower.endswith(".model3.json") else self._guess_model3_for_moc3(path)
+            model3 = path if lower.endswith(_MODEL_SUFFIX) else self._guess_model3_for_moc3(path)
             preview = preview_cubism_model(model3, document=document if merge else None)
         except (CubismFormatError, OSError) as exc:
             self._show_cubism_error_dialog(exc)
@@ -315,8 +318,8 @@ class PuppetImportMixin:
         doc = self._canvas.document()
         lower = path_str.lower()
         wants_full_conversion = (
-            lower.endswith(".moc3")
-            or (lower.endswith(".model3.json") and doc is None)
+            lower.endswith(_MOC_SUFFIX)
+            or (lower.endswith(_MODEL_SUFFIX) and doc is None)
         )
         if doc is None and not wants_full_conversion:
             self._announce(
@@ -362,10 +365,10 @@ class PuppetImportMixin:
         ``.model3.json`` without an active document); otherwise mutates
         ``doc`` in place and returns ``None``."""
         lower = path_str.lower()
-        if lower.endswith(".moc3"):
+        if lower.endswith(_MOC_SUFFIX):
             model3 = self._guess_model3_for_moc3(path_str)
             return cubism_to_puppet(model3)
-        if lower.endswith(".model3.json"):
+        if lower.endswith(_MODEL_SUFFIX):
             if doc is None:
                 return cubism_to_puppet(path_str)
             apply_bundle(doc, load_model3(path_str))
@@ -400,10 +403,10 @@ class PuppetImportMixin:
         can surface a readable message."""
         moc = Path(moc3_path)
         base = moc.stem  # strips just ``.moc3``
-        candidate = moc.with_name(f"{base}.model3.json")
+        candidate = moc.with_name(f"{base}{_MODEL_SUFFIX}")
         if candidate.is_file():
             return str(candidate)
-        for sibling in moc.parent.glob("*.model3.json"):
+        for sibling in moc.parent.glob(f"*{_MODEL_SUFFIX}"):
             return str(sibling)
         raise CubismFormatError(
             f"no .model3.json sibling next to {moc.name} — Cubism's "

@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 class PuppetCanvasPointerMixin:
     """Pointer routing for pan, mesh editing and rig hit areas."""
 
-    def mousePressEvent(self, event: QMouseEvent) -> None:   # pragma: no cover - Qt UI
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # pragma: no cover # NOSONAR - Qt name
         if event.button() == Qt.MouseButton.MiddleButton:
             self._panning = True
             self._pan_anchor = (event.position().x(), event.position().y())
@@ -51,7 +51,7 @@ class PuppetCanvasPointerMixin:
             self.hit_area_triggered.emit(hit)
         return hit
 
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:   # pragma: no cover - Qt UI
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # pragma: no cover # NOSONAR - Qt name
         if self._panning:
             dx = event.position().x() - self._pan_anchor[0]
             dy = event.position().y() - self._pan_anchor[1]
@@ -72,7 +72,7 @@ class PuppetCanvasPointerMixin:
             return
         self.cursor_moved.emit(ix, iy)
 
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:   # pragma: no cover - Qt UI
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # pragma: no cover # NOSONAR - Qt name
         if event.button() == Qt.MouseButton.MiddleButton and self._panning:
             self._panning = False
             self.setCursor(Qt.CursorShape.ArrowCursor)
