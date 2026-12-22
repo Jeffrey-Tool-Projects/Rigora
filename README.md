@@ -6,10 +6,10 @@ Rigora turns an illustration into a character you can move. Import a PNG, a
 layered PSD or a Cubism model, rig it, record or edit its motions, then drive it
 live from a webcam, export it as video, or let it live on your desktop.
 
-[![Imeru waves, comes apart into 36 parts, turns her head with a slider and changes her expression](docs/assets/intro.webp)](docs/assets/intro.mp4)
+[![Imeru waves, comes apart into 36 parts, turns her head with a slider and changes her expression](docs/assets/intro.webp)](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4)
 
-Watch the film (37 seconds, no sound): [English](docs/assets/intro.mp4) ·
-[繁體中文](docs/assets/intro-zh-tw.mp4) · [简体中文](docs/assets/intro-zh-cn.mp4)
+Watch the film (37 seconds, no sound): [English](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4) ·
+[繁體中文](https://jeffrey-tool-projects.github.io/Rigora/assets/intro-zh-tw.mp4) · [简体中文](https://jeffrey-tool-projects.github.io/Rigora/assets/intro-zh-cn.mp4)
 
 [Handbook](https://jeffrey-tool-projects.github.io/Rigora/) ·
 [Getting started](https://jeffrey-tool-projects.github.io/Rigora/getting-started/) ·

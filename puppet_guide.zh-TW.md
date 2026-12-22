@@ -31,9 +31,9 @@
 
 ## 快速開始
 
-[![Imeru 揮手、拆成各個部件、隨滑桿轉頭並變換表情](docs/assets/intro-zh-tw.webp)](docs/assets/intro-zh-tw.mp4)
+[![Imeru 揮手、拆成各個部件、隨滑桿轉頭並變換表情](docs/assets/intro-zh-tw.webp)](https://jeffrey-tool-projects.github.io/Rigora/assets/intro-zh-tw.mp4)
 
-[介紹影片](docs/assets/intro-zh-tw.mp4)用 37 秒介紹整個程式（沒有聲音）。編輯器的樣子如下：
+[介紹影片](https://jeffrey-tool-projects.github.io/Rigora/assets/intro-zh-tw.mp4)用 37 秒介紹整個程式（沒有聲音）。編輯器的樣子如下：
 
 ![Rigora 編輯器，畫面中的 Imeru 正在揮手](docs/assets/editor-zh-tw.png)
 

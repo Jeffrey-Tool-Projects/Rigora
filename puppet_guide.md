@@ -30,9 +30,9 @@ have everything here; the [changelog](CHANGELOG.md) lists what came later under
 
 ## Quick start
 
-[![Imeru waves, comes apart into her parts, turns her head with a slider and changes her expression](docs/assets/intro.webp)](docs/assets/intro.mp4)
+[![Imeru waves, comes apart into her parts, turns her head with a slider and changes her expression](docs/assets/intro.webp)](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4)
 
-The [introduction film](docs/assets/intro.mp4) shows the program in 37 seconds, without
+The [introduction film](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4) shows the program in 37 seconds, without
 sound. This is the editor:
 
 ![The Rigora editor with Imeru waving](docs/assets/editor.png)

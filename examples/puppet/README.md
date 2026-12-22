@@ -11,7 +11,7 @@ the editor, or **Load bundled Imeru** in the **Desktop Pet** tab.
 
 More from the same rig: [a waving pose](imeru/preview-wave.png),
 [the `wave` motion](imeru/preview-wave.webp) and the
-[introduction film](../../docs/assets/intro.mp4).
+[introduction film](https://jeffrey-tool-projects.github.io/Rigora/assets/intro.mp4).
 
 ![Six faces of Imeru: neutral, happy, surprised, looking aside, sad and winking](../../docs/assets/imeru-expressions.png)
 

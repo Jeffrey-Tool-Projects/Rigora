@@ -4,7 +4,7 @@
 
 Every picture is drawn by Rigora: the character by its offline renderer, the editor by
 grabbing real windows that are never shown on the desktop. Settings go to a temporary
-folder. For each language the script writes ``intro<suffix>.mp4``, a short looping
+folder. For each language the script writes ``intro<suffix>.mp4``, the same film as a small
 ``intro<suffix>.webp`` for pages that cannot play video, and ``intro-poster<suffix>.png``;
 ``--pictures`` writes the pictures without words, which all languages share.
 """
@@ -517,7 +517,7 @@ def rgb(image) -> np.ndarray:
 
 
 def write_film(film: Film, output: Path, suffix: str) -> dict:
-    """Encode the film, its poster and the short loop."""
+    """Encode the film, its poster and the small moving picture."""
     import imageio.v2 as imageio
     from PIL import Image
     path = output / f"intro{suffix}.mp4"
@@ -531,7 +531,7 @@ def write_film(film: Film, output: Path, suffix: str) -> dict:
             writer.append_data(pixels)
             if number == round(1.9 * FPS):
                 Image.fromarray(pixels).save(output / f"intro-poster{suffix}.png", optimize=True)
-            if number % 3 == 0 and number / FPS < 24.0:
+            if number % 3 == 0:
                 loop.append(Image.fromarray(pixels).resize((640, 360), Image.Resampling.LANCZOS))
     loop[0].save(output / f"intro{suffix}.webp", save_all=True, append_images=loop[1:],
                  duration=round(3000 / FPS), loop=0, quality=62, method=4)
