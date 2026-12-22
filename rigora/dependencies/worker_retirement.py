@@ -31,11 +31,15 @@ class WorkerRetirement(QThread):
     def __init__(self, owner, workers: list[QThread], completed: Callable[[], None], *,
                  cancel: bool = True) -> None:
         super().__init__()
-        self._owner = owner
+        # A parent can take its dialog down while a worker is finishing; the
+        # worker still has to be joined, there is only nobody left to tell.
+        alive = isValid(owner)
+        self._owner = owner if alive else None
         self._workers = workers
-        self._completed = completed
+        self._completed = completed if alive else None
         self._cancel = cancel
-        owner.destroyed.connect(self._owner_destroyed)
+        if alive:
+            owner.destroyed.connect(self._owner_destroyed)
         self.finished.connect(self._finish, Qt.ConnectionType.QueuedConnection)
         for worker in workers:
             worker.setParent(self)

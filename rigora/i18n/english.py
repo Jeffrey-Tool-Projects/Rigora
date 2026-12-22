@@ -871,4 +871,6 @@ english_word_dict = {'background_jobs': 'Background Jobs',
  'webcam_stopped': 'Camera stopped',
  'webcam_stopping': 'Stopping camera… Please wait before retrying.',
  'worker_cancelling': 'Cancelling…',
+ 'app_language_menu': 'Language',
+ 'app_language_restart': 'Restart Rigora to apply the selected language.',
  'worker_finishing': 'Finishing…'}

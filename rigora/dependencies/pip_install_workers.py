@@ -17,16 +17,14 @@ import logging
 import subprocess
 import sys
 import tempfile
-from threading import Event, Timer
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
 from rigora.dependencies.installation import resource_reservation
+from rigora.dependencies.live_process import LiveProcessMixin
 from rigora.dependencies.pip_constraints import install_command, write_constraints_file
-from rigora.dependencies.pip_embed_python import _PROCESS_TIMEOUT_MSG
-from rigora.dependencies.python_finder import _find_python, _subprocess_kwargs
-from rigora.dependencies.subprocess_util import terminate_process
+from rigora.dependencies.python_finder import _find_python
 from rigora.system.app_paths import is_frozen as _is_frozen
 
 logger = logging.getLogger("rigora.dependencies.pip_installer")
@@ -164,7 +162,7 @@ class _ImportWorker(QThread):
 # 安裝 Worker
 # ===========================
 
-class _InstallWorker(QThread):
+class _InstallWorker(LiveProcessMixin, QThread):
     """背景安裝缺少的 pip 套件（即時輸出每行 log）"""
     log = Signal(str)
     result_ready = Signal(bool, str)  # success, message
@@ -173,11 +171,10 @@ class _InstallWorker(QThread):
         super().__init__()
         self._pip_names = pip_names
         self._python = python_path
-        self._proc = None
 
     def run(self):
-        extra_args = self._frozen_target_args()
         try:
+            extra_args = self._frozen_target_args()
             with tempfile.TemporaryDirectory(
                     prefix="rigora_pip_", ignore_cleanup_errors=True) as tmp:
                 constraints = write_constraints_file(Path(tmp))
@@ -223,46 +220,3 @@ class _InstallWorker(QThread):
             if returncode != 0:
                 return False, f"Failed to install {name} (exit code {returncode})"
         return True, "All packages installed successfully!"
-
-    def _run_with_live_output(self, cmd: list[str], timeout: int = 600) -> int:
-        """執行子程序並即時 emit 每一行輸出"""
-        kw = _subprocess_kwargs()
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            **kw,
-        )
-        self._proc = proc
-        expired = Event()
-
-        def expire() -> None:
-            expired.set()
-            terminate_process(proc)
-
-        deadline = Timer(timeout, expire)
-        deadline.daemon = True
-        deadline.start()
-        try:
-            if self.isInterruptionRequested():
-                return -1
-            for line in proc.stdout:
-                text = line.rstrip("\n\r")
-                if text:
-                    self.log.emit(text)
-            proc.wait()
-            if expired.is_set():
-                self.log.emit(_PROCESS_TIMEOUT_MSG)
-                return -1
-            return -1 if self.isInterruptionRequested() else proc.returncode
-        finally:
-            deadline.cancel()
-            terminate_process(proc)
-            deadline.join()
-            proc.stdout.close()
-            self._proc = None
-
-    def stop(self) -> None:
-        """Reap the pip child off the UI thread when its host is closing."""
-        self.requestInterruption()
-        terminate_process(self._proc)

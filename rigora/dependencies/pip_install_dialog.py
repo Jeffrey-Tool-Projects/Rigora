@@ -55,6 +55,7 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
         self._worker = None
         self._dl_worker = None
         self._find_worker = None
+        self._closed = False
         lang = language_wrapper.language_word_dict
 
         self.setWindowTitle(
@@ -68,6 +69,7 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
                                 state, reason)
 
     def done(self, result: int) -> None:
+        self._closed = True
         if result == QDialog.DialogCode.Rejected:
             self._publish_status("cancelling")
         super().done(result)
@@ -133,6 +135,7 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
 
     def _do_install(self):
         """按下安裝：先在背景搜尋 Python（不阻塞 UI）"""
+        self._closed = False
         lang = language_wrapper.language_word_dict
         self._publish_status("checking")
         self._install_btn.setEnabled(False)
@@ -147,8 +150,12 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
         self._track_finished(self._find_worker, "_find_worker")
         self._find_worker.start()
 
-    def _on_python_found(self, python: str | None):
+    # A result that was already queued when the dialog closed still arrives here;
+    # the steps below must not start the next worker for it.
 
+    def _on_python_found(self, python: str | None):
+        if self._closed:
+            return
         if python is not None:
             self._start_package_install(python)
             return
@@ -191,22 +198,25 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
         self._dl_worker.start()
 
     def _on_python_downloaded(self, success: bool, result: str):
+        if self._closed:
+            return
+        lang = language_wrapper.language_word_dict
         if success:
-            self._log.append(f"Portable Python ready: {result}")
+            self._log.append(lang.get(
+                "pip_python_ready", "Portable Python ready: {path}").format(path=result))
             self._start_package_install(result)
         else:
             self._progress.setVisible(False)
             self._install_btn.setEnabled(True)
-            self._log.append(f"\nFailed to download Python: {result}")
+            self._log.append("\n" + lang.get(
+                "pip_download_failed", "Failed to download Python: {error}").format(error=result))
             self._show_no_python_error()
             self._publish_status("failed", result)
 
     def _start_package_install(self, python: str):
         self._publish_status("running", ", ".join(pip for _imp, pip in self._missing))
-        self._log.append(f"Using Python: {python}")
-        if _is_frozen():
-            self._log.append("(Frozen/packaged environment detected)")
-
+        self._log.append(language_wrapper.language_word_dict.get(
+            "pip_using_python", "Using Python: {path}").format(path=python))
         pip_names = [pip for _, pip in self._missing]
         self._worker = _InstallWorker(pip_names, python)
         self._worker.log.connect(self._on_log)
@@ -220,9 +230,10 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
         self._publish_status("running", text[:1000])
 
     def _on_finished(self, success: bool, message: str):
-
+        if self._closed:
+            return
+        lang = language_wrapper.language_word_dict
         if success:
-            lang = language_wrapper.language_word_dict
             self._status.setText(
                 lang.get("pip_install_done", "Installation complete!")
             )
@@ -244,10 +255,13 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
             self._progress.setVisible(False)
             self._install_btn.setEnabled(True)
             self._publish_status("failed", message)
-            self._status.setText(f"Error: {message[:100]}")
-            self._log.append(f"\nError: {message}")
+            error = lang.get("pip_error", "Error: {error}")
+            self._status.setText(error.format(error=message[:100]))
+            self._log.append("\n" + error.format(error=message))
 
     def _on_import_failed(self, reason: str) -> None:
+        if self._closed:
+            return
         self._publish_status("failed", reason)
         self._progress.setVisible(False)
         self._install_btn.setEnabled(True)
@@ -255,6 +269,8 @@ class InstallDependenciesDialog(WorkerHostMixin, QDialog):
         self._log.append(reason)
 
     def _on_import_done(self):
+        if self._closed:
+            return
         self._publish_status("available")
         self._progress.setVisible(False)
         self._install_btn.setEnabled(True)

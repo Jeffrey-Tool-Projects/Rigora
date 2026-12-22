@@ -45,7 +45,8 @@ class EditorWindow(QMainWindow):
             language_wrapper.language_word_dict.get("background_jobs", "Background Jobs")
         )
         jobs.triggered.connect(lambda: open_background_jobs(self))
-        languages = menu.addMenu("Language")
+        languages = menu.addMenu(
+            language_wrapper.language_word_dict.get("app_language_menu", "Language"))
         group = QActionGroup(self)
         group.setExclusive(True)
         for name in language_wrapper.choose_language_dict:
@@ -58,7 +59,8 @@ class EditorWindow(QMainWindow):
     def _select_language(self, language: str) -> None:
         user_setting_dict["language"] = language
         flush()
-        QMessageBox.information(self, "Rigora", "Restart Rigora to apply the selected language.")
+        QMessageBox.information(self, "Rigora", language_wrapper.language_word_dict.get(
+            "app_language_restart", "Restart Rigora to apply the selected language."))
 
     def _select_tab(self, index: int) -> None:
         if index != 1 or self._pet is not None:

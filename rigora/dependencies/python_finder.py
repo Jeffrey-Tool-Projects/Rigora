@@ -3,12 +3,15 @@
 Outside a frozen build that is ``sys.executable``. In a frozen build the
 search tries PATH, then the Windows registry and the usual install folders
 (or the usual Unix paths), then the embedded Python the installer can
-download. Every candidate is checked with ``python -m pip --version``.
+download. Every candidate is checked with ``python -m pip --version``; in a
+frozen build it must also be the same kind of Python as the application, which
+imports the compiled packages that interpreter installs.
 All of this runs subprocesses, so call it off the UI thread.
 """
 from __future__ import annotations
 
 import logging
+import struct
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -213,31 +216,59 @@ def _probe_error_mode():
             raise ctypes.WinError(ctypes.get_last_error())
 
 
-def _verify_python(path: str) -> bool:
-    """驗證該路徑確實是可用的 Python 且有 pip.
+def _build_tag() -> str:
+    """What decides whether a compiled package of one interpreter loads in another."""
+    version = sys.version.lower()
+    return " ".join((
+        sys.implementation.name, f"{sys.version_info[0]}.{sys.version_info[1]}",
+        str(struct.calcsize("P") * 8), str("arm64" in version), str("free-threading" in version)))
 
-    Returns ``False`` — and logs why — when the interpreter cannot be started
-    (``OSError``, or ``ValueError`` for a malformed path), does not answer
-    within :data:`_VERIFY_TIMEOUT_S`, or has no working pip. Anything else is
-    a bug and propagates.
-    """
+
+# Prints the same tag from the candidate interpreter; keep it equal to _build_tag.
+_BUILD_TAG_CODE = (
+    "import struct, sys; v = sys.version.lower(); "
+    "print(sys.implementation.name, '%d.%d' % sys.version_info[:2], "
+    "struct.calcsize('P') * 8, 'arm64' in v, 'free-threading' in v)"
+)
+
+
+def _probe(path: str, *args: str) -> subprocess.CompletedProcess | None:
+    """Run *path* with *args*; None, with the reason logged, when it cannot answer."""
     try:
         with _probe_error_mode():
-            result = subprocess.run(
-                [path, "-m", "pip", "--version"],
+            return subprocess.run(
+                [path, *args],
                 capture_output=True,
                 timeout=_VERIFY_TIMEOUT_S,
                 check=False,
                 **_subprocess_kwargs(),
             )
     except subprocess.TimeoutExpired:
-        logger.warning(
-            "Python at %s did not answer `pip --version` within %.0f s",
-            path, _VERIFY_TIMEOUT_S,
-        )
-        return False
+        logger.warning("Python at %s did not answer `%s` within %.0f s",
+                       path, " ".join(args), _VERIFY_TIMEOUT_S)
     except (OSError, ValueError) as exc:
         logger.info("Cannot run Python at %s: %s", path, exc)
+    return None
+
+
+def _verify_python(path: str) -> bool:
+    """驗證該路徑確實是可用的 Python 且有 pip.
+
+    Returns ``False`` — and logs why — when the interpreter cannot be started
+    (``OSError``, or ``ValueError`` for a malformed path), does not answer
+    within :data:`_VERIFY_TIMEOUT_S`, has no working pip or, in a frozen build,
+    is not the application's kind of Python. Anything else is a bug and propagates.
+    """
+    if _is_frozen():
+        found = _probe(path, "-c", _BUILD_TAG_CODE)
+        if found is None:
+            return False
+        if found.returncode != 0 or found.stdout.strip() != _build_tag():
+            logger.info("Python at %s is %r, but this application needs %r",
+                        path, found.stdout.strip(), _build_tag())
+            return False
+    result = _probe(path, "-m", "pip", "--version")
+    if result is None:
         return False
     if result.returncode != 0:
         logger.info("Python at %s has no working pip (exit %d)", path, result.returncode)

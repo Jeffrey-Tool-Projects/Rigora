@@ -824,4 +824,6 @@ japanese_word_dict = {'background_jobs': 'バックグラウンド処理',
  'webcam_stopped': 'カメラ停止',
  'webcam_stopping': 'カメラを停止中…再試行する前にお待ちください。',
  'worker_cancelling': 'キャンセル中…',
+ 'app_language_menu': '言語',
+ 'app_language_restart': '選択した言語は Rigora の再起動後に適用されます。',
  'worker_finishing': '終了処理中…'}

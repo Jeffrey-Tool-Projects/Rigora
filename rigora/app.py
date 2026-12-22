@@ -18,11 +18,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     from rigora.i18n.language_wrapper import language_wrapper
     from rigora.system.settings import configure, flush, user_setting_dict
+    from rigora.system.ui_scale import load_and_apply_from_settings
 
     configure()
     app = QApplication.instance() or QApplication([sys.argv[0]])
     app.setApplicationName("Rigora")
     app.setOrganizationName("Rigora")
+    load_and_apply_from_settings(app)
     language_wrapper.reset_language(user_setting_dict.get("language", "English"))
     window = EditorWindow()
     app.aboutToQuit.connect(window.shutdown)

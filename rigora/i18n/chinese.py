@@ -813,4 +813,6 @@ chinese_word_dict = {'background_jobs': '后台任务',
  'webcam_stopped': '摄像头已停止',
  'webcam_stopping': '正在停止摄像头…请稍后再重试。',
  'worker_cancelling': '正在取消…',
+ 'app_language_menu': '语言',
+ 'app_language_restart': '重新启动 Rigora 后会应用所选的语言。',
  'worker_finishing': '正在完成…'}

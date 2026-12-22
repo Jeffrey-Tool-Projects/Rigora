@@ -128,6 +128,17 @@ release.
   are not a multiple of 30, such as 16 kHz.
 - Turning on the VTS API failed to show its address. Undo, Save, recovery and
   idle-motion texts were not translated.
+- Installing optional packages:
+  - **Cancel** did not end the pip step of the portable Python or its download,
+    and a step that hung silently was never timed out. Closing the window at the
+    wrong moment could still start the installation.
+  - The Windows build could pick a Python of another version, whose packages it
+    then failed to load; it now uses only one that matches.
+  - A folder that could not be created left the window waiting forever.
+- The saved interface scale changed sizes but not the text, and the language
+  menu was not translated.
+- Dialogue with a language model on this computer no longer goes through the
+  system's proxy.
 - Desktop pets:
   - A drag ended as a click, so *Land* motions and the drop sound never played;
     a shaky click no longer moves the pet.

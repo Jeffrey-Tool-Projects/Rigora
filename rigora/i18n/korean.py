@@ -827,4 +827,6 @@ korean_word_dict = {'background_jobs': '백그라운드 작업',
  'webcam_stopped': '카메라 중지됨',
  'webcam_stopping': '카메라 중지 중…잠시 기다린 후 다시 시도하세요.',
  'worker_cancelling': '취소 중…',
+ 'app_language_menu': '언어',
+ 'app_language_restart': '선택한 언어는 Rigora를 다시 시작하면 적용됩니다.',
  'worker_finishing': '마무리 중…'}

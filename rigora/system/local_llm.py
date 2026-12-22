@@ -26,6 +26,20 @@ def validate_base_url(url: str) -> None:
         )
 
 
+def _read_json(req: urllib.request.Request, timeout: float) -> dict:
+    """Send a request whose URL passed :func:`validate_base_url` and decode the JSON reply.
+
+    A server on this machine is asked directly: a proxy configured for the
+    system would receive the conversation and cannot reach the user's loopback.
+    """
+    if (urlparse(req.full_url).hostname or "") in LOOPBACK_HOSTS:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    else:
+        opener = urllib.request.build_opener()
+    with opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
 def post_json(url: str, payload: dict, timeout: float) -> dict:
     """POST ``payload`` as JSON to ``url`` and return the decoded JSON response.
 
@@ -41,15 +55,10 @@ def post_json(url: str, payload: dict, timeout: float) -> dict:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310  # scheme + host validated above
-        raw = resp.read()
-    return json.loads(raw.decode("utf-8"))
+    return _read_json(req, timeout)
 
 
 def get_json(url: str, timeout: float) -> dict:
     """GET ``url`` (same URL policy as :func:`post_json`) and decode the JSON reply."""
     validate_base_url(url)
-    req = urllib.request.Request(url, method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310  # scheme + host validated above
-        raw = resp.read()
-    return json.loads(raw.decode("utf-8"))
+    return _read_json(urllib.request.Request(url, method="GET"), timeout)
