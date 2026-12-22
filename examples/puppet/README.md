@@ -74,9 +74,8 @@ This uses the stored parts. To change the model itself, install
 scripts in `imeru/blender/` and add `--render`. If Blender is not found, put its full path
 in the `BLENDER_EXE` environment variable.
 
-Two earlier versions stay in the folder for study, and the shipped model uses neither:
-`build_illustrated()` packs the four painted plates in
-[`imeru/artwork/`](imeru/artwork/README.md), and `build_native()` the first Blender model.
+An earlier Blender model stays in the folder for study. `build_native()` packs it; the
+shipped model does not use its artwork.
 
 ## Make your own
 

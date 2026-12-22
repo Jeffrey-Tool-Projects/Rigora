@@ -3,8 +3,7 @@
 Run ``py -3 examples/puppet/imeru/build.py`` from anywhere. The default build reads the
 stored pictures in ``artwork/parts``, writes the meshes and movements, and validates the
 packed archive; it does not start Blender. ``--render`` models and renders the parts again
-first. The earlier versions stay available for study: ``build_illustrated`` packs the four
-painted plates and ``build_native`` the first Blender model.
+first. ``build_native`` packs the first Blender model, kept for study.
 """
 from __future__ import annotations
 
@@ -20,7 +19,6 @@ for _path in (HERE, ROOT):
 
 import art  # noqa: E402
 import cutout  # noqa: E402
-import illustrated  # noqa: E402
 import layered_rig  # noqa: E402
 import motions  # noqa: E402
 import render3d  # noqa: E402
@@ -71,11 +69,6 @@ def build(output: Path = OUTPUT, *, render: bool = False) -> dict:
         cutout.render()
         cutout.cut()
     return _save(layered_rig.build(), output)
-
-
-def build_illustrated(output: Path) -> dict:
-    """Pack the earlier version drawn on four illustration plates."""
-    return _save(illustrated.build(), output)
 
 
 def build_native(output: Path, *, render: bool = True) -> dict:

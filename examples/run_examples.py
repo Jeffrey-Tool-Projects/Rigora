@@ -44,7 +44,7 @@ def basic(out: Path) -> dict:
     """PNG → rig, then inspect and validate it."""
     rig = out / "basic.puppet"
     rig.unlink(missing_ok=True)       # puppet-from-png has no --overwrite
-    rigora("puppet-from-png", str(EXAMPLES / "puppet/imeru/artwork/master.png"),
+    rigora("puppet-from-png", str(EXAMPLES / "puppet/imeru/preview.png"),
            "--destination", str(rig), "--cell-size", "64")
     info = rigora("puppet-inspect", str(rig))
     report = rigora("puppet-validate", str(rig))

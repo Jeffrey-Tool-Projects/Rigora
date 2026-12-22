@@ -29,12 +29,12 @@ written for the repository root.
 
 Turn one transparent PNG into a rig with the standard parameters.
 
-- **Source:** [`puppet/imeru/artwork/master.png`](puppet/imeru/artwork/master.png)
+- **Source:** [`puppet/imeru/preview.png`](puppet/imeru/preview.png)
 - **License:** MIT
 - **Steps:**
 
   ```text
-  rigora puppet-from-png examples/puppet/imeru/artwork/master.png --destination basic.puppet --cell-size 64
+  rigora puppet-from-png examples/puppet/imeru/preview.png --destination basic.puppet --cell-size 64
   rigora puppet-inspect basic.puppet
   rigora puppet-validate basic.puppet --json
   rigora editor basic.puppet

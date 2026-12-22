@@ -1,14 +1,14 @@
 # Imeru for Rigora: ink-line cel-animation direction
 
-This illustration brief was applied on 2026-11-11 to all four animation plates.
-The generated artwork is stored in `../artwork/` and packed in the bundled
-`imeru.puppet`. Generation prompts are recorded in `../artwork/generation-v2.md`.
+This illustration brief was applied on 2026-11-11 to the animation plates of an
+earlier version. Imeru has since been modelled in 3D (see
+[how she is built](../../README.md#how-she-is-built)) and the plates are no longer
+in the repository; the brief stays as the record of her visual direction.
 Rigora is the application name. Imeru remains the character name.
 
 The previous brief and `modern-full-body.png` document the existing design.
-The prompts in `../artwork/README.md` document the earlier animation plates.
-The cel-art update uses each plate as a layout reference, then rebuilds the
-meshes and checks the resulting rig rather than replacing the master alone.
+The cel-art update used each plate as a layout reference, then rebuilt the
+meshes and checked the resulting rig rather than replacing the master alone.
 
 ## Art direction
 

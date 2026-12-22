@@ -62,7 +62,8 @@ release.
   speaking follow the 3D model, her eyes and mouth move as real openings instead of
   swapped pictures, and the archive is 1.7 MB instead of 7.7 MB. Parameters, motions,
   expressions and hit areas keep their names; the ids of her drawables changed, so a rig
-  you saved from the old version keeps its old artwork.
+  you saved from the old version keeps its old artwork. The old illustration plates and
+  their build scripts are removed, and the basic rigging example uses the new character.
 - Undo history stores only the parts of the rig an edit changed instead of a full
   copy per step, so editing a large rig no longer waits for it.
 - Rig evaluation is faster with identical results: bone weights are converted
