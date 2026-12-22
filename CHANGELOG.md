@@ -53,6 +53,9 @@ release.
 
 ### Changed
 
+- Rig evaluation is faster with identical results: bone weights are converted
+  once instead of every frame, each deformer's form is worked out once per
+  frame, and warps that cover their whole drawable skip the masking step.
 - Faster rendering and composition (batched deformation, fewer GL error
   checks per frame); images stored without recompression in `.puppet` files.
 - Invalid or oversized numbers in `.puppet` files are rejected with a clear

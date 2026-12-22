@@ -67,3 +67,18 @@ def test_duplicate_targets_unknown_types_and_duplicate_ids_behave_as_before():
     doc.drawables.append(Drawable("a", "t", [(1.0, 1.0)], [], [(0, 0)]))
     np.testing.assert_array_equal(compose_all_drawables(doc, values)["a"],
                                   reference(doc, values)["a"])
+
+
+def test_weights_edited_in_place_reach_the_next_frame():
+    """The converted weight arrays are cached; an in-place edit must still count."""
+    doc = PuppetDocument(
+        size=(10, 10),
+        drawables=[Drawable("a", "t", [(0.0, 0.0), (4.0, 0.0)], [], [(0, 0)] * 2,
+                            bone_weights={"arm": [1.0, 1.0]})],
+        deformers=[Deformer("r", "bone_rotation", None, ["a"],
+                            {"bone_id": "arm", "anchor": [0, 0], "angle": 0.5})])
+    before = compose_all_drawables(doc, {})["a"]
+    doc.drawables[0].bone_weights["arm"][1] = 0.0
+    after = compose_all_drawables(doc, {})["a"]
+    np.testing.assert_array_equal(after, reference(doc, {})["a"])
+    assert not np.array_equal(before, after)

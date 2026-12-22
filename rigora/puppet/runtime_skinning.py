@@ -28,26 +28,45 @@ def _form_for(
     return base
 
 
+def _bone_weight_array(drawable: Drawable, bone_id: str, dtype: np.dtype) -> np.ndarray | None:
+    """``drawable``'s weights for one bone as an array, converted once.
+
+    The array is kept beside a copy of the list it came from and reused while
+    the list still equals that copy. Comparing costs a small fraction of the
+    conversion, and an edit made in place is noticed without any invalidation
+    call. The ``_np_`` prefix keeps the cache out of undo snapshots and files.
+    """
+    weights = drawable.bone_weights.get(bone_id)
+    if weights is None:
+        return None
+    cache = getattr(drawable, "_np_bone_weights", None)
+    if cache is None:
+        cache = drawable._np_bone_weights = {}   # noqa: SLF001 - private cache slot
+    kept = cache.get(bone_id)
+    if kept is not None and kept[1].dtype == dtype and kept[0] == weights:
+        return kept[1]
+    array = np.asarray(weights, dtype=dtype)
+    cache[bone_id] = (list(weights), array)
+    return array
+
+
 def _compose_bone_lbs(
-    rest: np.ndarray,
-    drawable: Drawable,
-    bone_deformers: list[Deformer],
-    overrides: dict[str, dict[str, Any]],
+    rest: np.ndarray, drawable: Drawable, bone_forms: list[dict[str, Any]],
 ) -> np.ndarray:
     """Build the bones list + weights map from the drawable's
-    bone_weights and the bone_rotation deformers, then run one LBS
-    pass. Returns the rest vertices unchanged when no bones drive this
-    drawable, which keeps the cost negligible for non-skinned rigs."""
-    if not bone_deformers or not drawable.bone_weights:
+    bone_weights and the current forms of its bone_rotation deformers,
+    then run one LBS pass. Returns the rest vertices unchanged when no
+    bones drive this drawable, which keeps the cost negligible for
+    non-skinned rigs."""
+    if not bone_forms or not drawable.bone_weights:
         return rest
     bones: list[dict[str, Any]] = []
     weights_per_bone: dict[str, np.ndarray] = {}
-    for deformer in bone_deformers:
-        form = _form_for(deformer, overrides)
+    for form in bone_forms:
         bone_id = form.get("bone_id")
         if bone_id is None:
             continue
-        weights = drawable.bone_weights.get(bone_id)
+        weights = _bone_weight_array(drawable, bone_id, rest.dtype)
         if weights is None:
             continue
         bones.append({
@@ -55,7 +74,7 @@ def _compose_bone_lbs(
             "anchor": form.get("anchor", (0.0, 0.0)),
             "angle": float(form.get("angle", 0.0)),
         })
-        weights_per_bone[bone_id] = np.asarray(weights, dtype=rest.dtype)
+        weights_per_bone[bone_id] = weights
     if not bones:
         return rest
     return apply_skeleton_lbs(rest, bones, weights_per_bone)
