@@ -2,7 +2,7 @@
 
 The four JSON Schemas (draft 2020-12) describe the JSON files inside a
 ``.puppet`` archive — ``puppet.json``, ``motions/<name>.json``,
-``expressions/<name>.json`` and ``physics.json`` — as ``Imervue/puppet/FORMAT.md``
+``expressions/<name>.json`` and ``physics.json`` — as ``rigora/puppet/FORMAT.md``
 specifies them. They are published as ``docs/schemas/<name>.schema.json``
 (regenerate with ``python -m rigora.puppet.format_schema docs/schemas``) under
 the ``$id`` URLs in :data:`SCHEMA_URLS`; a writer puts that URL in each file's

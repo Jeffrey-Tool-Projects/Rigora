@@ -38,6 +38,8 @@
   `tests/test_code_size_limits.py` 檢查，`scripts/` 拆完後把它加入同一個測試。
 - [ ] VTS API 的 `ParameterCreationRequest` 會直接修改文件並重新載入畫布，不經過編輯器的交易與 Undo。
   先決定外部程式建立的參數是否該存進角色檔，再決定要改走交易或只放在執行期。
+- [ ] 本機 LLM 對話、音樂節奏、點擊音效與閒置小遊戲在獨立版 Rigora 沒有開關，只能由宿主程式開啟或手動修改
+  `settings.json`（目前寫在 `docs/desktop-companions.md`）。在桌寵分頁補上開關與五語字串後，刪除該頁的手動設定說明。
 
 ## 產品目標與現況
 

@@ -1,27 +1,30 @@
 ---
 title: 繁體中文入門
-description: 使用 Windows 可攜版或從原始碼安裝，開啟 Rigora 並播放內附 Imeru 的動畫。
+description: 安裝 Rigora，並用內附角色 Imeru 播放第一段動作。
 permalink: /getting-started-zh-tw/
 lang: zh-Hant
 ---
 
-## Windows 免安裝版
+[English](getting-started.md)
 
-64 位元 Windows 10／11 可使用包含 Python 的可攜版。下載並完整解壓縮
-`Rigora-windows-x64.zip`，再執行 `Rigora` 資料夾內的 `Rigora.exe`。
-請保留旁邊的所有 DLL 與資料夾，不要只移動 EXE。
+![Rigora 編輯器：中央是畫布上正在揮手的 Imeru，右側是參數，下方是動作清單](assets/editor-zh-tw.png)
 
-官方下載連結、校驗碼、未簽章提醒及選用功能限制，請見
-[Windows 使用說明]({{ '/windows/' | relative_url }}#traditional-chinese)。
-需要開發環境、選用套件或其他平台時，請依下方步驟從原始碼安裝。
+## 選擇安裝方式
+
+| | Windows 下載版 | 從原始碼安裝 |
+| --- | --- | --- |
+| 需要 | 64 位元 Windows 10（1809 以上）或 11 | Git 與 Python 3.11 以上版本 |
+| 版本 | 0.1.1 | 目前的 `main` 分支，包含本手冊的所有功能 |
+| 適合 | 先看看效果 | 長期使用、即時追蹤、macOS 與 Linux |
+
+下載版比 `main` 舊，沒有[更新紀錄](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/CHANGELOG.md)中
+*Unreleased* 列出的功能，例如綁定診斷、合成、匯出動畫、輸入裝置校正與多角色桌寵。
+下載與校驗步驟請見 [Windows 使用說明](windows.md#traditional-chinese)，完成後從[播放第一段動作](#play)繼續。
 
 ## 從原始碼安裝
 {: #source-install }
 
-準備 Python 3.11 以上版本與 Git。編輯器需要可使用 OpenGL 的桌面環境。
-以下指令從公開原始碼安裝，不依賴 PyPI 發行版本。
-
-在 Windows PowerShell 執行：
+編輯器需要可使用 OpenGL 的桌面環境。在 Windows PowerShell 執行：
 
 ```powershell
 git clone https://github.com/Jeffrey-Tool-Projects/Rigora.git
@@ -31,42 +34,55 @@ python -m venv .venv
 .venv\Scripts\python.exe -m rigora
 ```
 
-macOS 或 Linux 請以 `python3 -m venv .venv` 建立環境，並將後兩行的
-`.venv\Scripts\python.exe` 改為 `.venv/bin/python`。
+macOS 或 Linux 請以 `python3 -m venv .venv` 建立環境，並把最後兩行的
+`.venv\Scripts\python.exe` 改成 `.venv/bin/python`。
 
-安裝與啟動都使用同一個環境的 Python。IDE 的專案解譯器也應指向該路徑。
+直接用路徑呼叫環境裡的 Python，就不必啟用虛擬環境，也不會裝到別的 Python。
+之後要更新時，執行 `git pull` 再重跑一次安裝指令。
 
-## 播放第一段動畫
+## 切換成繁體中文
 
-1. 在編輯器開啟 **File > Examples > Imeru**。
-2. 在下方 **Motions** 面板選擇一段動作。
-3. 調整 **Parameters** 面板的參數，觀察角色變化。
-4. 選擇 **Reset to rest** 回到預設姿勢。
-5. 修改內附範例前，使用 **Save As** 另存工作副本。
+第一次啟動時介面是英文。選擇 **Rigora > Language > Traditional Chinese**，再重新啟動程式。
+以下使用繁體中文介面的名稱。
 
-啟動時也可以直接指定模型：
+## 播放第一段動作
+{: #play }
+
+1. 選擇 **檔案 > 範例 > Imeru**。
+2. 在下方 **動作** 面板點一下 `wave`，角色會立刻揮手。
+3. 拖曳右側 **參數** 面板的滑桿，自己擺姿勢。
+4. 按 **重置為靜止狀態** 回到原本的姿勢。
+5. 想保留修改時，先用 **檔案 > 另存為…** 存成自己的檔案再編輯。
+
+啟動時也可以直接指定角色檔：
 
 ```powershell
 .venv\Scripts\python.exe -m rigora path/to/model.puppet
 ```
 
-## 加入攝影機或麥克風
+## 加入攝影機、麥克風等功能
 
-在專案根目錄安裝所需的選用套件：
+攝影機追蹤、麥克風對嘴、虛擬攝影機與 NDI 需要額外的套件。在編輯器打開功能時，如果缺少套件，
+Rigora 會詢問是否安裝；**檔案 > 安裝相依套件…** 可以一次裝齊這四項。
+想自行安裝，或要使用桌寵的全域熱鍵時，在安裝指令中加上套件名稱：
 
 ```powershell
 .venv\Scripts\python.exe -m pip install ".[gui,webcam,lipsync]"
 ```
 
-首次使用攝影機追蹤會下載臉部特徵模型。裝置是否可用仍取決於作業系統權限。
-虛擬攝影機、NDI 與全域快捷鍵的套件請見[功能參考]({{ '/reference/' | relative_url }}#optional-features)。
+所有選用套件列在[功能參考](reference.md#optional-features)（英文）。
+第一次使用攝影機追蹤時，還會下載約 4 MB 的臉部模型。
 
 ## 遇到問題時
 
-- 找不到 `rigora`：在專案根目錄重新執行安裝指令，確認安裝與啟動使用同一個 Python。
-- 找不到 `PySide6` 或 `OpenGL`：確認已安裝 `.[gui]`。
-- 視窗或畫布無法顯示：檢查桌面環境與顯示驅動程式；`offscreen` 測試模式不能代替原生 OpenGL。
-- 攝影機或麥克風無法使用：確認選用套件已安裝，並檢查作業系統的裝置權限。
+| 問題 | 處理方式 |
+| --- | --- |
+| 找不到 `rigora` 模組 | 在專案資料夾重新執行安裝指令，並用同一個 Python 啟動。 |
+| 缺少 `PySide6` 或 `OpenGL` | 在該環境安裝 `".[gui]"`。 |
+| 視窗打不開，或出現 OpenGL 錯誤 | 更新顯示卡驅動程式，並確認是在桌面環境中執行。 |
+| 攝影機或麥克風沒有反應 | 先在系統的隱私權設定允許存取，再看[疑難排解](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.zh-TW.md#疑難排解)。 |
 
-接著閱讀[完整繁體中文 Puppet 指南](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.zh-TW.md)，
-了解直播、動畫輸出、匯入與快捷鍵。較長的指南也包含嵌入 Imervue 時的介面說明。
+## 接下來
+
+[繁體中文 Puppet 指南](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.zh-TW.md)
+逐步說明直播、製作動畫、匯入素材、綁定與桌面角色。

@@ -1,111 +1,182 @@
-# Rigora integration contract
+---
+title: Integration contract
+description: The interfaces other applications may rely on when they embed Rigora, and the rules for using them.
+permalink: /public-api/
+---
 
-This contract covers Rigora 0.1.1 plus the unreleased R0–R8 worktree changes listed in
-[CHANGELOG.md](../CHANGELOG.md). A source checkout or authorized wheel is still required. No
-registry release of these changes is claimed. New integrations should start from
-`rigora.host_api` (version 1.0), which wraps the entry points below behind a version check.
+This page is for applications that embed Rigora, such as Imervue and FrontEngine. It
+describes the `main` branch, which is ahead of the 0.1.1 release; the
+[changelog](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/CHANGELOG.md)
+lists the differences. There is no PyPI package, so install a source checkout or a
+wheel you built from one.
 
-## Supported entry points
+## Start with `rigora.host_api`
+
+New integrations should use `rigora.host_api`. It is versioned (now 1.0) and can be
+imported without Qt.
+
+```python
+from rigora import host_api
+
+host_api.require(1, 0)                      # raises HostApiError if incompatible
+host_api.configure_settings(settings_path)  # before creating any workspace
+host_api.set_language("English")
+
+editor = host_api.create_puppet_workspace(parent)
+...
+if host_api.close_workspace(editor):        # False: the user pressed Cancel
+    host_api.flush_settings()
+```
+
+| Function | Purpose |
+| --- | --- |
+| `require(major, minor=0)` | Fails unless this Rigora provides that version or a later one with the same major number |
+| `capabilities()` | API version, package version, capabilities and commands |
+| `configure_settings(path=None)`, `flush_settings()` | Rigora's own settings file |
+| `set_language(name)`, `translate(key, fallback)` | Interface language |
+| `attach_job_registry(registry)` | Shows Rigora's background work in the host. Call it before work starts. |
+| `create_puppet_workspace(parent)`, `create_pet_workspace(parent)` | The editor and desktop-character tabs |
+| `close_workspace(workspace)` | Asks about unsaved work, then shuts the workspace down |
+| `load_puppet(path)`, `save_puppet(document, path)` | Reads and writes `.puppet` files |
+| `run_command(name, **arguments)` | Runs an operation shared with the command line |
+
+New functions raise the minor version. Removing or changing one raises the major
+version, and the previous major version stays importable for one release. The
+[example adapter](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/examples/extensions/example_adapter.py)
+shows the whole pattern.
+
+## Other supported interfaces
+
+Existing consumers import these modules directly, and that keeps working. Names that
+start with an underscore and the canvas's caches are private.
+
+**Files and runtime, without Qt**
 
 | Interface | Contract |
 | --- | --- |
-| `rigora.puppet.document` | Qt-free authored dataclasses and format version |
-| `rigora.puppet.document_io` | `load_puppet`, `save_puppet`, `new_blank`, `to_zip_bytes`, `from_zip_bytes`; invalid files raise `PuppetFormatError`, storage errors remain `OSError` |
-| `rigora.puppet.runtime` | Parameter defaults and drawable composition without a GUI |
-| `rigora.puppet.document_session.DocumentSession` | Authored history, save point, selection and revision tokens; independent of Qt |
-| `rigora.host_api` | Versioned host interface (API 1.0): `require(major, minor)`, `capabilities()`, settings, language, job registry, workspace creation, `close_workspace`, load/save and `run_command`. New functions raise the minor version; removals or changes raise the major version, and the previous major stays importable for one release. Importable without Qt |
-| `rigora.commands` | `puppet_from_png`, `puppet_inspect`, `puppet_validate`, `puppet_schema`; shared CLI/MCP behavior. `puppet_from_png(..., overwrite=True)` replaces an existing file when called directly; the CLI and MCP default to keeping it |
-| `rigora.command_ops` | Shared operations behind the CLI and MCP tools (PSD/Cubism preview and import, rig doctor, art update, motion compression, composition bake, offline export). Failures raise `CommandError` with `code` and `exit_code` |
-| `rigora.command_jobs.JobManager` | Runs a command in a child process with a job id, progress, cancel and idempotent `request_id` |
-| `rigora.puppet.psd_import` | `plan_psd_import(path)` decodes once and returns a plan whose `preview` lists layers, groups and differences and whose `build()` creates the document; `preview_psd`, `puppet_from_psd` keep the one-step form. `ValueError`/`OSError` for unreadable files |
-| `rigora.puppet.cubism_preview` | `preview_cubism_model(path, document=None, sdk_library=None)` reads only Cubism JSON; never loads the SDK. `CubismFormatError` for an unreadable manifest |
-| `rigora.puppet.asset_update` | `plan_asset_update`, `apply_asset_update` (validates before mutating; `ValueError` for blocked, impossible or stale plans), `find_missing_textures`, `locate_textures`, `preview_relink`, `relink_texture` |
-| `rigora.puppet.workspace.PuppetWorkspace` | Open/import/save operations, `canvas()`, docks, input/idle controllers, `confirm_discard_changes()`, `shutdown()`; `last_import_preview`, `plan_art_update`, `apply_art_update`, `relink_textures` (each applied change is one undoable transaction) |
-| `rigora.puppet.canvas.PuppetCanvas` | Bind document, set live parameters, expressions/pose, render; direct binding is a low-level consumer operation, not a file-open confirmation flow |
-| `rigora.puppet.motion_player.MotionPlayer` | Bind/play/pause/seek/stop and shutdown |
-| `rigora.puppet.idle_driver.IdleDriver`, `input_engine.InputEngine` | Explicit controller lifecycle, never automatically enable camera/microphone |
-| `rigora.puppet.input_arbitration` | `InputArbiter` and `submit_values(canvas, source, values)`: live inputs write as a named source and the canvas keeps one owner per parameter (`PuppetCanvas.submit_input`, `release_input`, `input_arbiter`) |
-| `rigora.puppet.input_calibration` | Qt-free `InputProfile`, `Calibrator` and profile storage |
-| `rigora.puppet.device_supervisor`, `output_pump` | Qt-free device recovery policy; bounded frame queue with `OutputStats` |
-| `rigora.desktop_pet` | Lazy `PetWorkspace`, `PetWindow`, `PetTrayIcon` exports |
-| `rigora.desktop_pet.pet_script` | `load_script`, `PetScriptEngine` used by FrontEngine |
-| `rigora.desktop_pet.pet_feature_base` | `IntegrationController` for Imervue integrations |
-| `rigora.system.settings` | Explicit `configure`, one-time `import_legacy_settings`, independent storage, `flush` |
-| `rigora.system.app_paths` | Writable `app_dir`, `user_settings_path`; installed `examples_dir` |
-| `rigora.gui.background_jobs.set_job_registry` | Attach a host job registry before starting work |
-| `rigora.i18n.language_wrapper` | Host chooses language using `reset_language` |
+| `rigora.puppet.document` | The document dataclasses and format version |
+| `rigora.puppet.document_io` | `load_puppet`, `save_puppet`, `new_blank`, `to_zip_bytes`, `from_zip_bytes`. A bad file raises `PuppetFormatError`; disk errors stay `OSError`. |
+| `rigora.puppet.runtime` | Parameter defaults and evaluated drawables |
+| `rigora.puppet.document_session.DocumentSession` | Undo history, save point, selection and revision tokens |
+| `rigora.puppet.psd_import` | `plan_psd_import(path)` decodes once; its `preview` lists layers and differences and its `build()` makes the document. `preview_psd` and `puppet_from_psd` do one step each. Unreadable files raise `ValueError` or `OSError`. |
+| `rigora.puppet.cubism_preview` | `preview_cubism_model(path, document=None, sdk_library=None)` reads only JSON and never loads the SDK. An unreadable manifest raises `CubismFormatError`. |
+| `rigora.puppet.asset_update` | `plan_asset_update`, `apply_asset_update`, `find_missing_textures`, `locate_textures`, `preview_relink`, `relink_texture`. Applying checks the plan first and raises `ValueError` if it is blocked or out of date. |
+| `rigora.puppet.input_arbitration` | `InputArbiter` and `submit_values(canvas, source, values)` |
+| `rigora.puppet.input_calibration` | `InputProfile`, `Calibrator` and profile storage |
+| `rigora.puppet.device_supervisor`, `rigora.puppet.output_pump` | Device recovery rules; a bounded frame queue with `OutputStats` |
 
-Private underscored methods and canvas caches are not extension APIs. Consumers
-must not treat transient parameter values or runtime numpy caches as document edits.
+**Editor and playback**
 
-## Host close and edit lifecycle
+| Interface | Contract |
+| --- | --- |
+| `rigora.puppet.workspace.PuppetWorkspace` | Open, import and save; `canvas()`; `confirm_discard_changes()`; `shutdown()`; `last_import_preview`, `plan_art_update`, `apply_art_update`, `relink_textures` |
+| `rigora.puppet.canvas.PuppetCanvas` | Shows a document, takes live parameters, expressions and poses. Binding a document directly skips the question about unsaved work. |
+| `rigora.puppet.motion_player.MotionPlayer` | Bind, play, pause, seek, stop, shut down |
+| `rigora.puppet.idle_driver.IdleDriver`, `rigora.puppet.input_engine.InputEngine` | Started and stopped by the host. They never turn on a camera or microphone themselves. |
 
-Before tearing down an editor, call `confirm_discard_changes()`. A false result
-means cancel the entire host close, including worker and GL cleanup. On success,
-call `shutdown()` before deleting the widget, then flush settings. Shutdown is
-idempotent and preserves a recovery copy of unconfirmed dirty work. A host that
-only calls shutdown cannot offer the Save/Discard/Cancel choice.
+**Commands**
 
-Use `session.transaction(label)` for a composite authored edit, then reload the
-same document into the canvas to rebuild inspector/render state. Transactions
-roll back on failure. A gesture may mutate repeatedly and call `checkpoint`
-once at its end. Document replacement must go through workspace open/import
-operations, which handle pending edits and reset history. `Reset to rest`
-changes playback state, retains a recorded take, and does not discard authored work.
+| Interface | Contract |
+| --- | --- |
+| `rigora.commands` | `puppet_from_png`, `puppet_inspect`, `puppet_validate`, `puppet_schema`. Called directly, `puppet_from_png` replaces an existing file unless you pass `overwrite=False`; the command line and MCP keep it. |
+| `rigora.command_ops` | The other shared operations. Failures raise `CommandError` with `code` and `exit_code`. |
+| `rigora.command_jobs.JobManager` | Runs a command in a child process, with progress, cancel and a `request_id` that prevents running it twice |
 
-Capture `session.revision` when starting work. Before applying its result,
-check `session.accepts(token)`. Replacement, committed edits and undo/redo
-invalidate tokens. An uncommitted document edit also rejects the result.
-Snapshots exclude runtime caches; undo history defaults to 100 steps and
-128 MiB of retained history, excluding the current document and save point.
-An edit larger than the history budget is still dirty and saveable.
+**Desktop characters and services**
 
-## Consumer matrix
+| Interface | Contract |
+| --- | --- |
+| `rigora.desktop_pet` | `PetWorkspace`, `PetWindow` and `PetTrayIcon`, loaded when first used |
+| `rigora.desktop_pet.pet_script` | `load_script` and `PetScriptEngine` |
+| `rigora.desktop_pet.pet_feature_base` | `IntegrationController`, the base of Imervue's integrations |
+| `rigora.system.settings` | `configure`, `flush` and the one-time `import_legacy_settings` |
+| `rigora.system.app_paths` | `app_dir`, `user_settings_path` and `examples_dir` |
+| `rigora.gui.background_jobs` | `set_job_registry` |
+| `rigora.i18n.language_wrapper` | `reset_language` |
 
-| Consumer baseline | Existing usage | Missing-package behavior | R1 integration |
-| --- | --- | --- | --- |
-| Imervue `14a80a7ad136bdf6370a272450ebd60bdf1487c7` | Puppet/Desktop Pet tabs, four CLI/MCP operations, settings/language/jobs, integration controller | Tabs show installation notice; commands fail with actionable installation message; installed dependency errors are not masked as package absence | Local host change calls `confirm_discard_changes` before teardown; deploy it together with the R1 wheel |
-| FrontEngine `9b0bc0364ebbde0ce8a491a923e21678e85fce3a` | Canvas, document loader, idle/input/player and pet scripts through `utils/imervue/runtime.py` | Adapter raises an installation `ValueError`; no developer-checkout path injection | Playback consumer does not own an authored editing session |
+## Rules for hosts
 
-CI pins the Imervue baseline rather than following a moving branch. Update that
-pin after the host-close change is committed and available remotely. FrontEngine
-contracts are checked locally against the recorded revision; a remote job remains
-deferred until its repository access and install dependencies are configured.
-Do not count that absent CI job as a remote passing result.
+### Closing
+
+1. Call `confirm_discard_changes()`. If it returns `False`, cancel the whole close,
+   including your own cleanup.
+2. Call `shutdown()` before deleting the widget. Calling it twice is safe.
+3. Flush the settings.
+
+`close_workspace` does the first two. A host that only calls `shutdown()` cannot offer
+Save, Discard or Cancel, but unsaved work still goes into a recovery copy.
+
+### Editing
+
+- Wrap an edit that has several parts in `session.transaction(label)`, then load the
+  same document into the canvas again. A transaction that fails is rolled back.
+- During a drag, change the document as often as you like and call `checkpoint` once at
+  the end.
+- Open or replace documents through the workspace, which handles unsaved work and
+  resets the history.
+- **Reset to rest** is a playback action. It does not discard edits or a recorded take.
+- Live parameter values and canvas caches are not edits.
+
+Undo keeps up to 100 steps and 128 MiB. A larger edit can still be saved but not
+undone.
+
+### Work in the background
+
+Read `session.revision` before you start. Before applying the result, call
+`session.accepts(token)`. A replaced document, a committed edit, undo, redo or an
+uncommitted change makes the token invalid, and the result must be dropped.
+
+### Live input
+
+Write through `submit_values` with a source name, never straight to the canvas. The
+canvas lets one source control each parameter, in the order described in the
+[user guide](user-guide.md#perform-live).
 
 ## Import reports
 
-Import previews are data, not dialogs. Each difference has a stable `code`, a
-`subject` (layer, group, file or parameter), an English `detail` and a
-`severity`: `error` means the requested import would fail, `warning` that the
-result looks or behaves differently from the source, `info` that metadata
-changes or something is skipped by design. `to_dict()` output is JSON-ready.
-The GUI translates codes; machine callers should match on `code`, never on text.
+An import preview is data, not a dialog. Each difference has a `code`, a `subject`, an
+English `detail` and a `severity`:
 
-Art updates match drawables to layers by the id a fresh import would assign.
-Replacing pixels keeps vertices, UVs (adjusted only to whole-pixel crops),
-weights, morphs and every reference. Rebuilding drops that drawable's weights
-and morphs and reports them in `AssetUpdateResult.dropped`.
-`rigora.psd.model.PsdLayer` gained defaulted fields (`group_path`,
-`source_blend_key`, `clipping`, `has_mask`, `fill_opacity`, `info_keys`,
-`bounds`), `PsdGroup` gained `parent`, `source_name`, `source_blend_key`, and
-`PsdDocument` gained `empty_records`. Existing constructor calls keep working.
+| Severity | Meaning |
+| --- | --- |
+| `error` | The import would fail |
+| `warning` | The result will look or behave differently |
+| `info` | Something is skipped on purpose, or only metadata changes |
 
-## Format and installation boundaries
+`to_dict()` returns JSON-ready data. Match on `code`, which is stable, never on the
+text.
 
-The MIME type and original schema URLs are permanent compatibility identifiers.
-Schema files ship in `rigora/resources/schemas`; they do not require a network
-request. Package metadata, installed resources and build verifiers must resolve
-from the installed distribution, never from a neighboring Imervue checkout.
+Art updates match a drawable to a layer by the id a fresh import would give the layer.
+Replacing pixels keeps vertices, weights, morphs and every reference; UVs only change
+for whole-pixel crops. Rebuilding a mesh drops that drawable's weights and morphs and
+lists them in `AssetUpdateResult.dropped`.
 
-Core installation requires neither Qt nor OpenGL. GUI and optional device
-dependencies remain separate extras. The package directory may be read-only;
-models, settings and recovery files belong under the writable data directory.
-`RIGORA_DATA_DIR` and `RIGORA_SETTINGS_PATH` override those locations independently.
+`PsdLayer`, `PsdGroup` and `PsdDocument` in `rigora.psd.model` have gained fields with
+defaults, so existing constructor calls keep working.
 
-Recovery archives are atomic, per-document copies under process-isolated locked
-directories. Active processes' copies are excluded from recovery choices. Use
-File > Recover document to choose an abandoned copy; recovery opens an unsaved
-document and requires Save As, leaving the original and recovery archive intact.
-File > Autosave interval sets seconds; zero disables periodic recovery. Shutdown
-still attempts a recovery save unless the user explicitly discarded that revision.
+## Installation and files
+
+- The base install does not use Qt or OpenGL when imported, although it currently
+  installs PySide6. Camera, microphone, output and hotkey packages are separate extras.
+- The installed package may be read-only. Settings, models and recovery copies go to
+  the data directory, which `RIGORA_DATA_DIR` changes; `RIGORA_SETTINGS_PATH` moves only
+  the settings file.
+- The MIME type `application/vnd.imervue.puppet+zip` and the original schema URLs are
+  permanent, whatever the application is called. The schemas ship in
+  `rigora/resources/schemas`, so checking a file needs no network.
+- Find resources through the installed package, never through a neighboring checkout.
+
+Recovery copies are written atomically, one for each document, in a folder locked by
+the running process. Copies from a program that is still running are not offered.
+Opening one gives an unsaved document and leaves the original and the copy untouched.
+
+## Known consumers
+
+| Consumer | Uses | Without Rigora installed |
+| --- | --- | --- |
+| Imervue, checked at `14a80a7ad136bdf6370a272450ebd60bdf1487c7` | The Puppet and Desktop Pet tabs, four commands, settings, language, jobs, `IntegrationController` | The tabs and commands explain how to install it |
+| FrontEngine, checked at `9b0bc0364ebbde0ce8a491a923e21678e85fce3a` | The canvas, document loader, idle and input drivers, motion player and pet scripts, for playback only | The adapter raises a `ValueError` that explains how to install it |
+
+Rigora's CI runs Imervue's integration tests at the pinned commit, so a moving branch
+cannot break it; update the pin on purpose. FrontEngine is checked by hand, because its
+repository is not available to this CI. The absence of that job is not a pass.

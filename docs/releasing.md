@@ -1,88 +1,112 @@
-# Releasing Rigora
+---
+title: Releasing
+description: How versions are numbered, what a release must pass, and how to publish or withdraw one.
+permalink: /releasing/
+---
 
-How versions are numbered, what a release must pass, how artifacts are
-checked, what to confirm before anything becomes public, and how to roll
-back. Nothing here publishes on its own: building and verifying a release is
-local; publishing is a separate, deliberate step.
+Building and checking a release happens on your machine and publishes nothing.
+Publishing is a separate step that the maintainer decides on.
 
 ## Version numbers
 
-Rigora has four independent version numbers.
+Rigora has four, and they change independently.
 
-| What | Where | Rule |
+| Number | Where | Rule |
 | --- | --- | --- |
-| Package | `pyproject.toml` `version`, tag `vX.Y.Z` | Semantic versioning. While the major is 0, MINOR adds features or deprecates something and PATCH only fixes. From 1.0, MAJOR breaks the CLI, MCP, host API or saved files. The release tag must equal `v` + the package version (the Windows build refuses otherwise). |
-| `.puppet` format | `puppet.json` `version` (now 1) | Optional, additive fields stay in the current version and are documented with how older readers treat them (see [FORMAT.md](../rigora/puppet/FORMAT.md#compatibility-of-compositions-and-take)). A change older readers would misread raises the format version; readers refuse newer versions with a clear message. |
-| Host API | `rigora.host_api.API_VERSION` (now 1.0) | New functions or optional arguments raise the minor; removals or changed behaviour raise the major, and the previous major stays importable for one release. |
-| CLI / MCP commands | `rigora.command_registry` | Command names, options, exit codes and error codes are stable within a package major; new commands are a minor change. |
+| Package | `version` in `pyproject.toml`, tag `vX.Y.Z` | Semantic versioning. Before 1.0, a minor version adds or deprecates and a patch only fixes. From 1.0, a major version breaks commands, MCP, the host API or saved files. |
+| `.puppet` format | `version` in `puppet.json`, now 1 | Optional additions keep the version, and the [specification](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/rigora/puppet/FORMAT.md#compatibility-of-compositions-and-take) says how older readers treat them. A change an older reader would misread raises it. |
+| Host API | `API_VERSION` in `rigora.host_api`, now 1.0 | See the [integration contract](public-api.md#start-with-rigorahost_api). |
+| Commands | `rigora.command_registry` | Names, options, exit statuses and error codes stay the same within a package major version. New commands are a minor change. |
 
-## Release checklist
+## Prepare and check
 
-Run from a clean checkout of the commit to release.
+Work in a clean checkout of the commit you want to release. `python` below is the
+checkout's `.venv\Scripts\python.exe`.
 
-1. Move the *Unreleased* entries in [CHANGELOG.md](../CHANGELOG.md) under the
-   new version and date; set `version` in `pyproject.toml`.
-2. Tests and checks:
+1. In [`CHANGELOG.md`](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/CHANGELOG.md),
+   move the *Unreleased* entries under the new version and date. Set `version` in
+   `pyproject.toml`. Update the version notes in `README.md` and in this site's
+   overview, getting-started and Windows pages.
+2. Run the tests and checks:
+
+   ```powershell
+   $env:QT_QPA_PLATFORM = 'offscreen'; python -m pytest tests -q
+   python -m ruff check .
+   python -m bandit -c pyproject.toml -r rigora
    ```
-   $env:QT_QPA_PLATFORM = 'offscreen'; py -3 -m pytest tests -q
-   py -3 -m ruff check .
-   py -3 -m bandit -c pyproject.toml -r rigora
+
+3. Run the native checks, which the offscreen tests skip:
+
+   ```powershell
+   $env:QT_QPA_PLATFORM = 'windows'
+   python scripts/verify_gui.py --source --output .audit/release-gui
+   python examples/run_examples.py --render
    ```
-   Native GL tests that keep their windows hidden also run with
-   `QT_QPA_PLATFORM=windows` (see [development](development.md)).
-3. Hidden native editor, live and desktop-companion flows:
-   `py -3 scripts/verify_gui.py --source --output <dir>`.
-4. Examples, including GPU export: `py -3 examples/run_examples.py --render`.
-5. Performance budgets: `py -3 scripts/benchmark.py --gl` three times, then
-   `py -3 scripts/benchmark_summary.py <runs> --budgets scripts/perf_budgets.json --enforce`.
-6. Python packages, built and installed in a clean virtual environment:
+
+4. Check performance. Run the benchmark three times, then compare it with the budgets:
+
+   ```powershell
+   python scripts/benchmark.py --gl --output .audit/release-bench-1
+   python scripts/benchmark_summary.py .audit/release-bench-*/benchmark.json --budgets scripts/perf_budgets.json --output .audit/release-bench --enforce
    ```
-   py -3 -m build --outdir dist
-   py -3 scripts/verify_wheel.py dist --gui
-   py -3 scripts/verify_wheel.py dist --sdist
+
+5. Build the packages and install each in a clean environment:
+
+   ```powershell
+   python -m build --outdir dist
+   python scripts/verify_wheel.py dist --gui
+   python scripts/verify_wheel.py dist --sdist
    ```
-7. Windows portable build (also run by the release workflow on a tag):
-   `py -3 scripts/build_windows.py --output dist/windows --native --tag vX.Y.Z`.
-8. Upgrade and downgrade against the previous release:
+
+6. Build the Windows application:
+
+   ```powershell
+   python scripts/build_windows.py --output dist/windows --native --tag vX.Y.Z
    ```
-   py -3 scripts/verify_upgrade.py --old-tag vPREVIOUS --output <dir> --old-exe <previous>/Rigora.exe --new-exe dist/windows/Rigora.dist/Rigora.exe
+
+7. Check upgrading from the previous release and going back to it. Each version must
+   open the other's files with every motion, and the settings must survive both ways:
+
+   ```powershell
+   python scripts/verify_upgrade.py --old-tag vPREVIOUS --output .audit/release-upgrade --old-exe PREVIOUS\Rigora.exe --new-exe dist\windows\Rigora.dist\Rigora.exe
    ```
-   Files written by the new version must open in the previous one with all
-   motions, files from the previous version must open unchanged, and the
-   settings file must survive old → new → old.
-9. Checksums: `py -3 scripts/release_checksums.py dist` writes
-   `SHA256SUMS.txt`; `--check` verifies it. Publish the checksum file with the
-   artifacts.
 
-Record the results — test counts, reports, checksums and anything skipped —
-in a verification note before publishing.
+8. Write the checksums, and check them again before you upload:
 
-## Before publishing
+   ```powershell
+   python scripts/release_checksums.py dist
+   python scripts/release_checksums.py dist --check
+   ```
 
-Publishing is outside the checklist and needs the maintainer's explicit go-ahead:
+Write down the test counts, reports, checksums and everything you skipped before you
+publish.
 
-- Confirm the repository's visibility and that the release target is the
-  intended one (GitHub Release only, or also PyPI).
-- Confirm the distribution name: on PyPI, that `rigora` is owned by the
-  project or free; on GitHub, that the tag does not exist yet.
-- Confirm the artifacts are the ones verified above (compare `SHA256SUMS.txt`).
-- A version number in the local tree, a local tag or a built file is not a
-  release. Call a version released only once its artifacts are publicly
-  downloadable from the target.
+## Publish
 
-The Windows workflow (`.github/workflows/windows-release.yml`) builds and
-uploads the portable archive when a `v*` tag is pushed; pushing such a tag is
-therefore a publishing action.
+> Pushing a tag that starts with `v` publishes. The
+> [Windows workflow](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/.github/workflows/windows-release.yml)
+> builds the application, checks that the tag matches the package version, and creates
+> the GitHub release.
 
-## Rolling back
+Before you push it, confirm that:
 
-- Keep every previous release's artifacts and checksums; never replace an
-  artifact under the same version.
-- GitHub: mark the faulty release as a pre-release (so it is no longer
-  *latest*) and point users to the previous one; then fix forward with a new
-  patch version.
-- PyPI: yank the faulty version (do not delete it) and publish a fixed patch.
-- Users can return to the previous version without losing work: step 8 checks
-  that its files and settings stay readable in both directions. Compositions
-  and recorded-take details are the only data an older version drops when it
-  re-saves a file.
+- the maintainer has agreed to publish, and where: GitHub only, or PyPI too;
+- the repository is as visible as you intend;
+- the tag does not exist yet and, for PyPI, the name `rigora` is free or already ours;
+- the files are the ones you checked, by comparing `SHA256SUMS.txt`.
+
+A version number, a local tag or a built file is not a release. Call a version released
+only when people can download it. Then open the release page, download the ZIP and check
+it against its checksum.
+
+## Withdraw
+
+Never replace a file under an existing version, and keep every earlier release.
+
+- **GitHub:** mark the faulty release as a pre-release so it is no longer *latest*,
+  point to the previous one, and publish a fixed patch version.
+- **PyPI:** yank the faulty version instead of deleting it, then publish a fixed patch.
+
+People can go back to the previous version without losing work; step 7 checks that.
+Compositions and the details of recorded takes are the only things an older version
+drops when it saves a file.

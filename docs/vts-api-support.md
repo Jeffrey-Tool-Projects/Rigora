@@ -1,69 +1,84 @@
-# VTS API support in Rigora
+---
+title: VTS API
+description: Which VTube Studio API requests Rigora accepts, who may connect, and what the limits are.
+permalink: /vts-api-support/
+---
 
-Rigora can accept parameter input from tools written for the VTube Studio
-public API. It is a **small compatible subset**, not a replacement for VTube
-Studio: models, hotkeys, items, physics overrides and events are not
-available. This page lists what works and how a plug-in is trusted.
+Trackers and plug-ins written for the VTube Studio public API can send parameter
+values to Rigora. It is a **small, compatible part** of that API, not a replacement
+for VTube Studio.
+
+Turn on **Output > VTS API** in the editor. The server listens on
+`ws://127.0.0.1:8001`. To try it without a tracker, run the
+[example client](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/examples/README.md#live-streaming).
 
 ## Supported requests
 
-| Request | Behaviour in Rigora |
+| Request | In Rigora |
 | --- | --- |
-| `APIStateRequest` | Reports that the API is active and whether this session is authenticated. |
-| `AuthenticationTokenRequest` | Issues a token to a plug-in whose `pluginName` and `pluginDeveloper` are 3–32 characters. No pop-up is shown (see *Trust boundary*). |
-| `AuthenticationRequest` | Accepts a token this server issued that has not expired or been revoked. When `pluginName` / `pluginDeveloper` are sent, they must match the ones the token was issued to. |
-| `CurrentModelRequest` | Whether a rig is open, under the generic name `puppet`. |
-| `Live2DParameterListRequest` | The open rig's parameters with value, range and default. |
-| `ParameterValueRequest` | One parameter's current value (authenticated). |
-| `ParameterCreationRequest` | Adds a parameter to the open rig (authenticated). |
-| `InjectParameterDataRequest` | Writes parameter values (authenticated): `mode` `set` or `add`, per-value `weight` 0–1, values clamped to each parameter's range. A request is validated in full first and then applied completely or not at all. |
+| `APIStateRequest` | Says the API is active and whether this connection is authenticated |
+| `AuthenticationTokenRequest` | Issues a token. `pluginName` and `pluginDeveloper` must be 3–32 characters. |
+| `AuthenticationRequest` | Accepts a valid token. Names that are sent must match those it was issued to. |
+| `CurrentModelRequest` | Says whether a rig is open, always under the name `puppet` |
+| `Live2DParameterListRequest` | Lists the rig's parameters with value, range and default |
+| `ParameterValueRequest` | Returns one parameter's value (authenticated) |
+| `ParameterCreationRequest` | Adds a parameter to the open rig (authenticated) |
+| `InjectParameterDataRequest` | Writes values (authenticated) |
 
-Every other request type gets an `APIError` with `errorID` 5 (unknown request
-type); the connection stays open.
+Injection supports `mode` `set` and `add` and a `weight` from 0 to 1 for each value.
+Values are kept inside the parameter's range. A request is checked completely first,
+then applied as a whole or not at all.
 
-## Not supported
+A parameter created this way becomes part of the open character: it is saved with the
+file, and **Undo** does not remove it.
 
-Hotkeys, expressions through the API, model loading and moving, items,
-artmeshes, colour tinting, physics overrides, NDI configuration, event
-subscriptions, custom parameter deletion, the UDP discovery broadcast, and the
-plug-in permission pop-ups. Rigora does not claim equivalence with the full
-VTube Studio API.
+Any other request is answered with an `APIError`, `errorID` 5, and the connection
+stays open. That includes hotkeys, expressions, loading or moving models, items, art
+meshes, tinting, physics overrides, NDI settings, events, deleting parameters, the UDP
+discovery broadcast and permission pop-ups.
 
-## Trust boundary
+## Who can connect
 
-* The server listens on `127.0.0.1` only. Other machines cannot connect.
-* Browser pages are refused unless they come from a localhost origin, because
-  any website could otherwise open a WebSocket to `127.0.0.1`. Native programs
-  send no origin and are accepted.
-* A native program on this machine already runs as the user, so Rigora issues
-  tokens without asking. Tokens are random 32-byte values, stored only as
-  SHA-256 digests in memory, never written to disk.
-* Tokens expire after 12 hours and are revoked when the API is turned off.
-  **Output ▸ Live status… ▸ Revoke plug-in access** revokes them immediately;
-  connected plug-ins must authenticate again.
-* At most 8 plug-ins can be connected at once, and messages are limited to
-  1 MiB.
+- Only programs on this computer: the server listens on `127.0.0.1`.
+- Not web pages, unless they come from localhost. Any website could otherwise reach
+  the server through your browser.
+- Local programs get a token without a pop-up, because they already run as you.
 
-## Rate and ownership
+Tokens last 12 hours and end when you turn the API off. **Output > Live status… >
+Revoke plug-in access** ends them at once, and plug-ins must authenticate again. Rigora
+keeps only a hash of each token, in memory.
 
-* Each session may send 120 injection requests per second, with bursts up to
-  240. Beyond that the reply is `errorID` 6000 and nothing is applied.
-* One request carries at most 100 values (`errorID` 6001 beyond that).
-* Each plug-in writes as its own input source (`external:<plug-in name>`), at
-  the *external* priority described in the user guide. While one plug-in is
-  driving a parameter, another plug-in's write to it is refused with
-  `errorID` 454 until the first stops for 0.25 s. Manual slider changes and
-  playing motions take precedence in their own order. A plug-in that
-  disconnects releases its parameters.
+## Limits
+
+| Limit | Value | Beyond it |
+| --- | --- | --- |
+| Connected plug-ins | 8 | The new connection is closed |
+| Message size | 1 MiB | The connection is closed |
+| Injections for each connection | 120 a second, in bursts up to 240 | `errorID` 6000; nothing is applied |
+| Values in one request | 100 | `errorID` 6001; nothing is applied |
+
+## Sharing a parameter
+
+Each plug-in counts as its own input. A slider you drag wins over a plug-in, and a
+plug-in wins over a playing motion, the webcam and everything else. While one plug-in
+drives a parameter, another's write to it gets `errorID` 454 until the first has been
+quiet for 0.25 seconds. A plug-in that disconnects lets go of its parameters.
+**Live > Input sources…** shows who controls what.
 
 ## Error numbers
 
-Rigora reuses VTube Studio's `errorID` numbers for the conditions it
-implements: 0 internal, 5 unknown request type, 8 authentication required,
-50 token denied, 52/53 invalid plug-in or developer name, 100 token missing,
-150 no model loaded, 300 parameter not found, 350/351 invalid or existing
-parameter on creation, 450–455 injection errors (no data, invalid value,
-invalid weight, unknown parameter, parameter controlled by another plug-in,
-unknown mode). The numbers were taken from the published API description and
-have not been checked against a running VTube Studio. Numbers from 6000 up
-are Rigora's own.
+| `errorID` | Meaning |
+| --- | --- |
+| 0 | Internal error |
+| 5 | Unknown request type |
+| 8 | Authentication required |
+| 52, 53 | Invalid plug-in or developer name |
+| 100 | Token missing |
+| 150 | No rig open |
+| 300 | Parameter not found |
+| 350, 351 | New parameter is invalid, or already exists |
+| 450–455 | Injection: no data, invalid value, invalid weight, unknown parameter, controlled by another plug-in, unknown mode |
+| 6000, 6001 | Rigora's own: too many requests, too many values |
+
+Numbers below 6000 follow VTube Studio's published API. They have not been compared
+with a running VTube Studio.

@@ -1,19 +1,39 @@
-# Imeru illustration sources
+# Imeru illustration plates
 
-The four PNG files are stored source artwork, not runtime downloads. The builder
-references their original pixels through authored UV meshes. Transparent pixels
-can retain colored RGB values; their alpha channel controls visibility.
+The four PNG files here are the source artwork of the bundled character. The
+model builder maps meshes straight onto their pixels; it never repaints, resamples
+or downloads them.
 
-The current four plates were generated with the built-in image tool on
-2026-11-11 using the [cel-art prompts](generation-v2.md). Each original plate
-served as its own layout reference, retaining the rig's coordinate system.
+| File | Holds |
+| --- | --- |
+| [`master.png`](master.png) | The complete character |
+| [`underlay.png`](underlay.png) | Body, head and hair without arms or facial features |
+| [`arms.png`](arms.png) | Both complete arms |
+| [`alternates.png`](alternates.png) | Closed eyes, a speaking mouth and open palms |
 
-The original design brief is in
-[`../concepts/modern-design-brief.md`](../concepts/modern-design-brief.md).
-The following historical edit prompts produced the earlier animation plates
-from that design, before the cel-art update.
+Every plate is 1024 × 1536 with a transparent background. Transparent pixels may
+still hold a color; only their alpha decides what is visible.
 
-## Master cutout
+Keep these points in mind when you replace a plate:
+
+- `master.png`, `underlay.png` and `alternates.png` share one coordinate system.
+  Eyes, mouth, wrists and shoulders must stay where they are, or the rig no longer
+  lines up.
+- `arms.png` uses a larger layout. The builder registers its shoulder and wrist
+  landmarks to the master coordinates.
+- After a change, rebuild and check the model as described in
+  [the character's README](../../README.md#how-she-is-built).
+
+## Where the artwork comes from
+
+The current plates date from 2026-11-11. Their prompts and settings are in the
+[generation record](generation-v2.md), and the look follows the
+[art direction notes](../concepts/rigora-art-direction-v2.md).
+
+The prompts below are kept as history. They produced the plates used before that
+update, from the design in the [original brief](../concepts/modern-design-brief.md).
+
+### Master cutout
 
 Use the provided image as the exact edit target, not loose inspiration. Preserve
 this entire adult modern-anime female character, her exact design, face,
@@ -29,7 +49,7 @@ arms-out pose. This polished illustration will become the actual textured
 source of an animated Puppet, so the original coherent detailed anime artwork
 must be preserved.
 
-## Hidden underpainting
+### Hidden underpainting
 
 Precise production image edit for animation hidden underpainting. Input is exact
 master character, maintain identical canvas 1024x1536, scale, placement, head
@@ -52,7 +72,7 @@ alter outfit design, do not shorten or thin the hair, do not change overall
 artwork quality, do not add seams or new shadows. Keep true transparent alpha
 outside retained artwork, no background glow or haze.
 
-## Alternate facial details and hands
+### Alternate facial details and hands
 
 Precise image edit for alternate animation details. Preserve the exact provided
 modern anime character illustration at the same 1024x1536 canvas, same scale,
@@ -71,7 +91,7 @@ original refined face, fabric folds and shading. Transparent alpha background,
 no haze, glow, shadow, scenery, labels or sprite-sheet panels. Produce one full
 character in place.
 
-## Complete arms
+### Complete arms
 
 Exact animation asset extraction/edit from this master character. Preserve the
 same 1024x1536 canvas and EXACT original arm and hand scale, coordinates, pose,
@@ -93,7 +113,3 @@ or rotate arms. Do not arrange a sprite sheet or bring the arms together. No
 remaining hair attached to sleeves. No glow/haze/shadow/background. This is a
 precise hidden-overlap source for assembling the same original illustration
 seamlessly.
-
-The resulting arm plate uses a larger layout than requested. The builder
-registers its shoulder and wrist landmarks to the master coordinates, without
-resampling or repainting the source PNG.

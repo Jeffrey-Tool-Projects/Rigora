@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: Build a 2D character, animate it, and use it in a live performance or on your desktop.
+description: Rig a 2D character, animate it, perform with it live, or keep it on your desktop.
 permalink: /
 home: true
 ---
@@ -9,32 +9,38 @@ home: true
   <div>
     <p class="eyebrow">The Rigora handbook</p>
     <h1>Bring your<br>characters to life.</h1>
-    <p class="lead">Edit a 2D rig, build an animation, or perform live. Rigora keeps the character and its motion together in a portable <code>.puppet</code> file.</p>
+    <p class="lead">Rig a 2D character, animate it, perform with it live, or keep it on your desktop. One <code>.puppet</code> file holds the character and everything it can do.</p>
     <div class="actions"><a class="button" href="{{ '/getting-started/' | relative_url }}">Start with Imeru</a><a class="button secondary" href="{{ '/getting-started-zh-tw/' | relative_url }}">繁體中文入門</a></div>
   </div>
   <div class="hero-art"><img src="{{ '/assets/imeru.png' | relative_url }}" alt="Imeru, the bundled character with teal hair and an ivory and teal jacket" width="512" height="832"></div>
 </section>
 
-## One character, several ways to use it
-
-Start with the bundled Imeru rig or import your artwork. Use parameters,
-deformers, and bones to control the character. Play and record motion, connect
-live inputs, or load the model as a desktop companion.
+## Choose where to begin
 
 <div class="cards">
-  <a class="card" href="{{ '/getting-started/' | relative_url }}"><span class="card-number">01 / SET UP</span><h2>Open your first character</h2><p>Install Rigora in a virtual environment and play a bundled motion.</p></a>
-  <a class="card" href="{{ '/user-guide/' | relative_url }}"><span class="card-number">02 / CREATE</span><h2>Edit, animate, and perform</h2><p>Find the workflow for your artwork, recording, or desktop companion.</p></a>
-  <a class="card" href="{{ '/reference/' | relative_url }}"><span class="card-number">03 / CONNECT</span><h2>Use commands and formats</h2><p>Inspect archives, validate a rig, or connect an MCP client.</p></a>
-  <a class="card" href="{{ '/development/' | relative_url }}"><span class="card-number">04 / BUILD</span><h2>Work on Rigora</h2><p>Understand the source layout and run the project checks.</p></a>
+  <a class="card" href="{{ '/getting-started/' | relative_url }}"><span class="card-number">NEW HERE</span><h2>Getting started</h2><p>Install Rigora and play your first motion.</p></a>
+  <a class="card" href="{{ '/user-guide/' | relative_url }}"><span class="card-number">MAKING SOMETHING</span><h2>User guide</h2><p>Import art, rig it, animate, stream and export.</p></a>
+  <a class="card" href="{{ '/desktop-companions/' | relative_url }}"><span class="card-number">ON THE DESKTOP</span><h2>Desktop companions</h2><p>Run characters on your desktop and script what they do.</p></a>
+  <a class="card" href="{{ '/reference/' | relative_url }}"><span class="card-number">SCRIPTING</span><h2>Commands and files</h2><p>The command line, MCP tools, file format and settings.</p></a>
 </div>
 
-## Choose the installation you need
+## The editor
 
-The editor uses Qt and OpenGL. The core package also supports archive and schema
-operations without opening a window. Optional packages add webcam tracking,
-microphone input, virtual camera, NDI, and global hotkeys.
+![The editor with Imeru waving: the canvas in the middle, parameters on the right, motions below](assets/editor.png)
 
-Rigora is available as source under the
-[MIT license](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/LICENSE).
-The installation guide uses a repository checkout. It does not assume a
-published PyPI package.
+The canvas shows the character. The **Parameters** dock poses it, the **Motions**
+dock plays its animations, and the **Expressions**, **Pose** and **Bones** docks
+sit beside the parameters. Everything else is in the menus above the toolbar. The
+**Desktop Pet** tab controls characters on your desktop.
+
+## Which version this describes
+
+The handbook follows the `main` branch. The Windows download, **0.1.1**, is
+older: it has none of the features listed under *Unreleased* in the
+[changelog](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/CHANGELOG.md),
+including the rig doctor, compositions, the export queue, input calibration, the
+**Characters** tab and most commands.
+[Install from source](getting-started.md#install-from-source) to use them.
+
+Rigora is open source under the
+[MIT License](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/LICENSE).

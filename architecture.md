@@ -1,87 +1,103 @@
 # Rigora architecture
 
-Rigora owns the character animation runtime and desktop-pet implementation.
-Imervue and FrontEngine are consumers. No Rigora runtime module imports Imervue.
+Rigora owns the character runtime, the editor and the desktop characters. Imervue and
+FrontEngine use them. Dependencies point one way: no Rigora runtime module imports
+Imervue.
 
-## Packages and entry points
+## Layers
+
+| Layer | Packages | Needs Qt |
+| --- | --- | --- |
+| Services | `rigora.system`, `rigora.i18n`, `rigora.psd` | No, except `rigora.system.qt_timers` |
+| Model and runtime | The document, archive, schema, runtime, physics, import and arbitration modules of `rigora.puppet` | No |
+| Operations | `rigora.commands`, `rigora.command_ops`, `rigora.command_registry`, `rigora.command_jobs` | Only while `export-animation` renders |
+| Interface | The canvas, workspace, dock and dialog modules of `rigora.puppet`; `rigora.desktop_pet`, `rigora.gui`, `rigora.rendering`, `rigora.dependencies` | Yes |
+| Entry points | `rigora.app`, `rigora.cli`, `rigora.mcp_server`, `rigora.host_api` | Loaded when needed |
+
+Importing the model, archives, schemas or commands must not start Qt or OpenGL. The
+interface depends on the layers above it in the table, never the other way round.
+
+## Packages
 
 | Package | Responsibility |
 | --- | --- |
-| `rigora.puppet` | `.puppet` data model, archives, schemas, animation, rigging, physics, PSD/Cubism import with Qt-free previews, art updates and texture relinking, editor, live inputs and outputs |
-| `rigora.desktop_pet` | Pet windows, several characters and layouts, scripts with behavior rules, screen recovery, frame pacing and shared rig cache, interaction, global hotkeys, scheduling, LLM dialogue, settings and integration interfaces |
-| `rigora.rendering` | Context-aware OpenGL lifetime and shared pet shadow geometry |
-| `rigora.psd` | Read-only PSD layer records, nested groups, masks, clipping and blend keys, raw/RLE decoding without a Paint document dependency |
-| `rigora.system` | Independent settings, paths, atomic writes, timers, job state, local-origin checks and local-LLM transport |
-| `rigora.gui` | Editor UI helpers, background jobs, filters, tooltips, icons and scrollable panels |
-| `rigora.i18n` | Five built-in language dictionaries and translation validation |
-| `rigora.dependencies` | Optional dependency discovery, installation, cancellation and worker retirement |
-| `rigora.resources` | Installed example rigs, pet scripts and schemas |
-| `rigora.commands` | Four headless operation handlers shared with embedding applications |
-| `rigora.command_ops` | Shared import, repair, motion and export operations behind the CLI and MCP, with stable error codes and exit statuses |
-| `rigora.command_jobs` | Long commands as child-process jobs with progress, cancel and idempotent request ids |
-| `rigora.command_registry` | CLI and MCP operation metadata and input schemas; `run` validates and runs a command for both |
-| `rigora.host_api` | Versioned interface (1.0) for embedding applications |
-| `rigora.cli` | `rigora` command line |
-| `rigora.mcp_server` | `rigora-mcp` standard-input/output server |
-| `rigora.app`, `rigora.editor_window` | Standalone startup, editor and Desktop Pet tabs, language selection and shutdown |
+| `rigora.puppet` | The `.puppet` model, archives and schemas; animation, rigging and physics; PSD and Cubism import, art updates and relinking; the editor; live input and output |
+| `rigora.desktop_pet` | Character windows, layouts, scripts and behavior rules, screen recovery, frame pacing, global hotkeys, LLM dialogue, and the interfaces for host integrations |
+| `rigora.rendering` | OpenGL object lifetime for each context, and shared shadow geometry |
+| `rigora.psd` | Reading PSD layers, groups, masks, clipping and blend keys |
+| `rigora.system` | Settings, paths, atomic writes, timers, job state, local-origin checks, and the local LLM transport |
+| `rigora.gui` | Shared widgets, icons, tooltips, file filters and background jobs |
+| `rigora.i18n` | The five interface languages and their checks |
+| `rigora.dependencies` | Finding and installing optional packages, with cancel and timeouts |
+| `rigora.resources` | Examples, pet scripts and schemas that ship with the package |
 
-Live input is layered: drivers (`webcam_tracker`, `input_engine`, `vts_api`,
-motion playback, idle and gaze drivers) write through
-`input_arbitration.submit_values`, so the canvas keeps one owner per
-parameter; `input_calibration` turns raw tracking into calibrated values;
-`device_supervisor` decides retries and restarts; `output_pump` sends frames
-to receivers on a worker with a bounded queue. All four cores are Qt-free.
-`live_service` holds the start, stop and frame-pacing rules shared by the
-virtual camera, NDI and VTS API services.
+## Entry points
 
-`python -m rigora` opens the standalone application. The `rigora-editor` entry
-point does the same. `rigora` exposes headless commands plus `editor` and `mcp`.
-Core model and archive imports do not initialize Qt or OpenGL. GUI dependencies
-are installed through the `gui` extra; camera, microphone, virtual-camera, NDI
-and hotkey integrations have separate extras.
+| Start | Runs |
+| --- | --- |
+| `python -m rigora`, `rigora-editor`, `rigora editor` | `rigora.app`: the window in `rigora.editor_window`, language and shutdown |
+| `rigora <command>` | `rigora.cli` |
+| `rigora mcp`, `rigora-mcp` | `rigora.mcp_server`, on standard input and output |
+| `import rigora.host_api` | The versioned interface (1.0) for embedding applications |
 
-The [public integration contract](docs/public-api.md) defines consumer APIs,
-editor close protection, revision tokens and recovery ownership. Authored editing
-state lives in `document_session.py`; playback parameters remain on the canvas.
+The command line, MCP and `host_api.run_command` share one set of operations.
+`command_registry` holds each command's description and input schema and fills in its
+defaults, `command_ops` does the work and defines the error codes and exit statuses,
+and `command_jobs` runs long commands as child processes.
 
-## Ownership and persistence
+## How a frame is made
 
-The application initializes `rigora.system.settings` explicitly before creating
-workspaces and flushes it after shutdown. `RIGORA_DATA_DIR` selects the writable
-data root; `RIGORA_SETTINGS_PATH` overrides the settings file. Model caches and
-optional dependency installations never write into the installed wheel.
-`rigora.system.app_paths.examples_dir()` locates installed examples.
+1. **Input.** Drivers (webcam, microphone, blinking, idle, mouse, motions and the VTS
+   API) call `input_arbitration.submit_values`. One source owns each parameter at a
+   time, by priority.
+2. **Evaluation.** The runtime turns parameter values into deformed meshes and
+   visibility. Expressions and physics are applied on top.
+3. **Drawing.** The canvas draws the result with OpenGL, into the window or into an
+   off-screen frame that holds only the character.
+4. **Output.** `output_pump` passes frames to the virtual camera or NDI on a worker
+   thread. Its queue is short; when a receiver is slow, old frames are dropped and the
+   editor does not wait.
 
-An embedding application may import relevant legacy preferences once through
-`import_legacy_settings`. It does not share a live settings file with Rigora.
-`rigora.gui.background_jobs.set_job_registry` attaches an existing host registry
-before jobs are started. Its job-state contract is structural, so callers do
-not need to import the host's implementation.
+`input_calibration` turns raw tracking into calibrated values, and `device_supervisor`
+decides when to retry a device. `live_service` holds the start, stop and pacing rules
+that the virtual camera, NDI and the VTS API share. Arbitration, calibration,
+supervision and the output queue do not depend on Qt.
+
+## Editing and saving
+
+- `document_session.DocumentSession` owns the edited document, its undo history and its
+  save point. Undo stores only the parts an edit changed. Playback values stay on the
+  canvas and are never saved.
+- `rigora.app` sets up `rigora.system.settings` before it creates a workspace and
+  writes the settings out after shutdown.
+- `RIGORA_DATA_DIR` selects the data directory and `RIGORA_SETTINGS_PATH` the settings
+  file. Models, recovery copies and packages the application installs go there.
+  Nothing is written into the installed package.
+- `rigora.system.app_paths.examples_dir()` finds the installed examples.
 
 ## Cross-project contracts
 
-Imervue retains Puppet and Desktop Pet tabs and its existing CLI/MCP commands.
-`Imervue.system.rigora_integration` initializes settings and language, attaches
-the host job registry and flushes settings. It shows an installation notice
-when the optional package is missing. Imervue owns only this integration;
-the animation and pet implementations live here.
+The [integration contract](docs/public-api.md) defines the supported interfaces, the
+closing sequence and the revision tokens.
 
-FrontEngine uses `rigora.puppet` model/runtime/canvas interfaces and
-`rigora.desktop_pet.pet_script`. Existing `.puppet` files and serialized
-FrontEngine scene/pet identifiers remain compatible.
-
-The format MIME is still `application/vnd.imervue.puppet+zip`. Existing schema
-URLs in Imervue's `docs/schemas/` remain permanent format identifiers. Moving
-the implementation and changing the application name do not change those IDs.
+- **Imervue** shows the Puppet and Desktop Pet tabs and keeps its command-line and MCP
+  commands. Its `Imervue.system.rigora_integration` sets up settings, language and the
+  job registry, and shows an installation notice when Rigora is missing.
+- **FrontEngine** uses the model, runtime, canvas and `rigora.desktop_pet.pet_script`.
+  Its saved scene and pet identifiers must keep loading.
+- **Settings** are not shared. A host may import its old preferences once through
+  `import_legacy_settings`.
+- **Jobs** are matched by structure: `rigora.gui.background_jobs.set_job_registry`
+  accepts the host's own registry, and neither side imports the other's classes.
+- **The file format** keeps its identifiers. The MIME type is
+  `application/vnd.imervue.puppet+zip`, and the schema URLs still point to Imervue's
+  `docs/schemas/`. Neither follows the application's name.
 
 ## Verification
 
-Feature tests live in this repository. Consumer tests remain with Imervue and
-FrontEngine. Installed-wheel checks must run outside either source checkout
-without Imervue installed; a passing source-tree import is insufficient.
-Offscreen test runs skip tests that require a native OpenGL widget. Native
-rendering and shutdown acceptance must be reported separately from those skips.
-
-Performance baselines come from `scripts/benchmark.py` on the generated scenes in
-`scripts/bench_scenes.py`. A report is only comparable with another run from the
-same machine and configuration; it records both alongside each scene's real size.
+Rigora's tests are here; each consumer keeps its own integration tests. A source-tree
+import proves nothing about packaging, so wheel checks run outside any checkout and
+without Imervue installed. Offscreen test runs skip everything that draws, so rendering
+and shutdown are verified and reported separately. Performance is measured with
+`scripts/benchmark.py`, and only reports from the same machine and settings can be
+compared. The commands are in the [development guide](docs/development.md).

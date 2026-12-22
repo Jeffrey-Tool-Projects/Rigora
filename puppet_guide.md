@@ -1,23 +1,17 @@
-# Puppet Guide — Live Streaming & Animation Production
+# Puppet guide
 
-Install the public Rigora source checkout with `python -m pip install ".[gui]"`, then run `python -m rigora`. These instructions install from source and do not assume a PyPI release. The editor described here also runs in Imervue’s Puppet tab when Rigora is installed. Packaged examples are resolved with `rigora.system.app_paths.examples_dir()`; the `examples/` paths below refer to the Rigora source checkout.
+[繁體中文](puppet_guide.zh-TW.md) · [简体中文](puppet_guide.zh-CN.md)
 
-A walkthrough for getting from "I want to do VTuber-style streaming
-or make a short animation" to "I'm live on OBS / I have an MP4
-file on disk" using Rigora's **Puppet** tab.
+How to take a character from artwork to a stream, a video file or your desktop, step by
+step. To install Rigora first, see [Getting started](docs/getting-started.md).
 
-Two paths are documented:
+A character is a `.puppet` file. It moves through its *parameters*, such as
+`ParamAngleX` for turning the head. Sliders, motions, webcam tracking and desktop
+scripts all drive the same parameters, so what you rig once works everywhere.
 
-1. **Live streaming** — drive a puppet rig with mouse / mic /
-   webcam, send the result into OBS for streaming or recording.
-2. **Animation production** — record a take, edit the motion
-   timeline, export to GIF / MP4 / WebM.
-
-The two share the same rig and the same parameter system; the
-only difference is whether your output is a live virtual camera
-feed or a file on disk.
-
----
+This guide describes the `main` branch. The 0.1.1 Windows download is older and does not
+have everything here; the [changelog](CHANGELOG.md) lists what came later under
+*Unreleased*. In Imervue, the same editor is on the **Puppet** tab.
 
 ## Contents
 
@@ -28,499 +22,319 @@ feed or a file on disk.
 - [Part 3 — Desktop companions](#part-3--desktop-companions)
 - [Importing rigs](#importing-rigs)
 - [Advanced rig features](#advanced-rig-features)
-- [Optional dependencies](#optional-dependencies)
-- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Optional packages](#optional-packages)
+- [Keyboard and mouse](#keyboard-and-mouse)
 - [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Quick start
 
-1. Launch Rigora (`python -m rigora` if running from source).
-2. Click the **Puppet** tab at the top of the window.
-3. **File > Examples > Imeru** (or the toolbar's **Examples ▾**
-   dropdown). The bundled rig, Rigora's mascot, opens centred.
-4. In the bottom **Motions** dock, click any of the 8 motions.
-   The rig animates immediately.
-5. Press **Reset to rest** on the toolbar to snap the rig back to
-   its neutral pose.
+![The Rigora editor with Imeru waving](docs/assets/editor.png)
 
-That's the baseline. The rest of this guide explains how to take
-this idle rig and either go live or bake out a video.
+1. Start Rigora with `rigora editor`, or run `Rigora.exe`.
+2. On the **Rigora** tab, choose **File > Examples > Imeru**, or use **Examples** on the
+   toolbar. Imeru is Rigora's mascot.
+3. Click a motion in the **Motions** dock. She starts moving at once.
+4. Drag a slider in the **Parameters** dock to pose her yourself.
+5. Press **Reset to rest** on the toolbar to return to the neutral pose.
 
 ---
 
 ## From artwork to a finished character
 
-One path from a layered illustration to a character that streams, animates
-and sits on the desktop. Each step links to its section.
-
-1. **Import.** **File > Import PSD…** shows every layer and what the import
-   cannot carry over (masks, unsupported blend modes) before anything changes
-   ([From a PSD](#from-a-psd)). Cubism models go through
+1. **Import.** **File > Import PSD…** lists every layer, and what the import cannot carry
+   over, before anything changes ([From a PSD](#from-a-psd)). Cubism models use
    **File > Import Cubism…**.
-2. **Check the rig.** **Tools > Rig doctor…** lists broken meshes, weight and
-   symmetry problems, missing standard rigging and validation errors, and
-   previews each fix before applying it ([Rig doctor](#rig-doctor-and-part-templates)).
-3. **Add standard parts.** **Tools > Part templates…** adds an eye blink,
-   mouth shapes, head turn and sway to the drawables you pick
-   ([Part templates](#rig-doctor-and-part-templates)).
-4. **Refine.** Adjust meshes and weights in the **Mesh** menu
-   ([Editing meshes and weights](#editing-meshes-and-weights)), order
-   deformers and group parameters in the docks
-   ([Organising deformers and parameters](#organising-deformers-and-parameters)),
-   and tune hair and cloth in **Tools > Physics chains…** ([Physics](#physics)).
-5. **Calibrate and perform.** Pick devices and tune tracking in
-   **Live > Input devices and calibration…**, then stream
-   ([Part 1](#part-1--live-streaming-to-obs)).
-6. **Animate.** Record takes, edit keys, arrange compositions and export
-   ([Part 2](#part-2--making-animations)).
-7. **Put it on the desktop.** Load the rig in the Desktop Pet tab and give it
-   a script ([Part 3](#part-3--desktop-companions)).
-8. **When art changes.** **File > Update art from PSD…** replaces pixels and
-   keeps the rig ([Updating art](#updating-art-from-a-psd)).
+2. **Check.** **Tools > Rig doctor…** finds broken meshes, bad weights, missing partners
+   and missing standard rigging, and previews each fix
+   ([Rig doctor](#rig-doctor-and-part-templates)).
+3. **Add standard movement.** **Tools > Part templates…** adds blinking, mouth shapes, a
+   head turn or a sway to the drawables you pick.
+4. **Refine.** Adjust [meshes and weights](#editing-meshes-and-weights),
+   [deformers and parameters](#organising-deformers-and-parameters), and
+   [hair and cloth physics](#physics).
+5. **Perform.** Set up your devices in **Live > Input devices and calibration…**, then
+   [stream](#part-1--live-streaming-to-obs).
+6. **Animate.** Record takes, edit keys, combine motions and
+   [export](#part-2--making-animations).
+7. **Put it on the desktop.** Open the character on the **Desktop Pet** tab
+   ([Part 3](#part-3--desktop-companions)).
+8. **Update the art.** When the drawing changes, **File > Update art from PSD…** replaces
+   the pixels and keeps the rig ([Updating art](#updating-art-from-a-psd)).
 
-Every step that changes the rig is one **Edit > Undo** step.
+Each change to the rig is one **Edit > Undo** step.
 
 ---
 
 ## Part 1 — Live streaming to OBS
 
-The goal: a webcam-style window in OBS showing your puppet
-animated by your face / mic / mouse, ready to put in a stream.
+### 1.1 Choose what moves the character
 
-### 1.1 Inputs (what drives the rig)
+Turn inputs on in the **Live** menu, or under **Live** on the toolbar. You can combine
+them.
 
-The Puppet toolbar exposes six live-input toggles (the **Live**
-menu carries the same six). Combine them as needed — they don't
-interfere as long as they drive different parameters.
+| Input | Moves | Extra package |
+| --- | --- | --- |
+| **Drag-track head** | Head and eyes, after the mouse pointer | – |
+| **Auto-blink** | Eyelids, about every 4.5 seconds | – |
+| **Auto idle** | Breathing, and a gentle drift of head and body | – |
+| **Idle motions** | A random motion from the `Idle` group every 8 seconds | – |
+| **Mic lip-sync** | Mouth opening from loudness, mouth shape from vowel sound | `sounddevice` |
+| **Webcam tracking** | Head, eyelids, gaze and mouth | `opencv-python`, `mediapipe` |
 
-| Toggle | Drives | Optional dep |
-|---|---|---|
-| **Drag-track head** | `ParamAngleX/Y`, `ParamEyeBallX/Y` follow the mouse cursor as it moves over the canvas | none |
-| **Auto-blink** | `ParamEyeLOpen/ROpen` blink every ~4.5 s | none |
-| **Mic lip-sync** | `ParamMouthOpenY` from microphone loudness, `ParamMouthForm` from its vowel colour | `sounddevice` |
-| **Webcam tracking** | head yaw/pitch/roll, eye open, gaze and mouth open from face landmarks | `opencv-python` + `mediapipe` |
-| **Auto idle** | Breath cycle + gentle drift on head / body | none |
-| **Idle motions** | Plays a random motion from the `Idle` group every 8 s | none |
+For face tracking, start with **Webcam tracking**, **Auto-blink** and **Mic lip-sync**.
+Webcam tracking opens a preview with the detected face drawn over the camera picture, so
+you can see whether it finds you.
 
-For a typical face-tracking VTuber setup, enable **Webcam
-tracking** + **Auto-blink** + **Mic lip-sync**. When you toggle
-*Webcam tracking* on, a preview window pops up showing the camera
-feed with detected landmarks overlaid — useful for verifying the
-tracker actually sees your face.
+The first time, it also downloads MediaPipe's face model (about 3.7 MB, from Google) into
+`models` in the [data directory](docs/reference.md#settings).
 
-> **First-run note** — webcam tracking needs `mediapipe`'s
-> face-landmark model. Rigora downloads it (~3.7 MB from Google
-> Cloud Storage) to `<Rigora data directory>/models/face_landmarker.task` the
-> first time you enable the toggle. Subsequent launches use the
-> cached copy.
+### 1.2 Calibrate
 
-**Live > Input devices and calibration…** chooses the camera and
-microphone and tunes how tracking moves the rig. Settings are kept
-in named profiles (one per room or desk, say):
+**Live > Input devices and calibration…** chooses the camera and microphone and tunes how
+they move the character. Settings are kept in named profiles, for example one for each
+desk.
 
-- **Sensitivity**, **Dead zone** and **Smoothing** shape every tracked
-  parameter. Smoothing behaves the same at any camera frame rate.
-- **Capture neutral pose (2 s)** — with webcam tracking on, sit
-  relaxed and press it. Rigora records how you sit at rest, and that
-  pose becomes each parameter's default, so a slightly turned head no
-  longer reads as "looking away".
-- **Return to neutral after** / **Return duration** — when your face
-  leaves the frame, or the camera is switched off or unplugged, the rig
-  waits this long and then eases back to its rest pose instead of
-  freezing mid-expression.
-- **Microphone gain**, **Microphone noise gate** and **Lip-sync
-  smoothing** tune mic lip-sync; the gate keeps room noise from
-  twitching the mouth.
+| Setting | What it does |
+| --- | --- |
+| **Sensitivity**, **Dead zone**, **Smoothing** | Shape every tracked parameter. Smoothing feels the same at any camera frame rate. |
+| **Capture neutral pose (2 s)** | Sit relaxed with tracking on and press it. That pose becomes the rest position, so sitting at a slight angle no longer reads as looking away. |
+| **Return to neutral after (s)**, **Return duration (s)** | When your face leaves the picture or the camera stops, the character waits, then eases back to rest. |
+| **Microphone gain**, **Microphone noise gate**, **Lip-sync smoothing** | Tune lip-sync. The gate keeps room noise from moving the mouth. |
 
-Listing devices never opens them; the camera turns on only with
-**Webcam tracking**.
+Opening this window lists devices without turning any of them on.
 
-When several inputs drive the same parameter, one of them controls it
-at a time. A higher source takes over at once; a lower one waits until
-the owner has stopped writing for a quarter of a second (a second for
-a slider you dragged). The order is: slider you are dragging → VTS
-plug-in → playing motion → webcam → microphone → auto-blink → music
-rhythm (desktop pets) → mouse → idle. So a playing motion wins over
-the webcam, and webcam eye tracking suppresses auto-blink. **Live >
-Input sources…** shows, for every parameter, which source controls it
-right now and which expressions are layered on top.
+### 1.3 When two inputs want the same parameter
 
-**Output > VTS API** adds one more input: it opens a small VTube
-Studio Public API server on `ws://127.0.0.1:8001` (this machine
-only), so a face tracker that speaks that protocol can list the
-rig's parameters and inject values into them. It covers the requests
-a tracker needs, not the whole VTube Studio API — see
-[VTS API support](docs/vts-api-support.md) for the list, the token
-rules and the rate limits. Tokens expire after 12 hours, end when the
-API is turned off, and can be revoked at once from **Output > Live
-status…**.
+One input controls a parameter at a time, in this order:
 
-### 1.2 Outputs (how OBS sees the rig)
+1. The slider you are dragging
+2. A plug-in connected through the VTS API
+3. A playing motion
+4. Webcam
+5. Microphone
+6. Auto-blink
+7. Music rhythm (desktop characters)
+8. Mouse
+9. Idle
 
-Three paths work. Pick **A** if you're new, **B** if you want
-pixel-perfect alpha compositing; **C** needs no setup at all.
+A higher input takes over at once. A lower one waits until the current one has been quiet
+for a quarter of a second, or a full second after you drag a slider. So a playing motion
+wins over the webcam, and tracked eyes switch off auto-blink. **Live > Input sources…**
+shows who controls each parameter and which expressions are on top.
 
-#### Path A — Virtual Camera
+**Other trackers.** **Output > VTS API** lets trackers that speak the VTube Studio protocol
+send values to Rigora at `ws://127.0.0.1:8001`, from this computer only. It supports the
+requests a tracker needs, not the whole API. See
+[what it supports](docs/vts-api-support.md).
 
-The puppet canvas appears as a webcam in OBS's *Video Capture
-Device* source list.
+### 1.4 Send the character to OBS
 
-```bash
-pip install pyvirtualcam
-```
+| Path | Transparency | You need |
+| --- | --- | --- |
+| [A. Virtual camera](#path-a--virtual-camera) | No; you key out magenta | OBS and `pyvirtualcam` |
+| [B. NDI](#path-b--ndi) | Yes | `ndi-python` and an OBS plug-in |
+| [C. Window capture](#path-c--window-capture) | No | Nothing |
 
-Plus the platform virtual-camera driver:
+Start with A. Use B if you want clean edges and soft transparency. With A and B only the
+character is sent: no checkerboard, panels or toolbar. The longer side is at most 1080
+pixels.
 
-- **Windows**: OBS Studio 26+ ships the *OBS Virtual Camera*
-  driver. After installing OBS, open it once and click **Start
-  Virtual Camera** in the bottom-right panel — that registers
-  the driver so `pyvirtualcam` can find it.
-- **macOS**: OBS for Mac ships an OBS Virtual Camera system
-  extension. First run will prompt to enable it under
-  System Settings → Privacy & Security.
-- **Linux**: `sudo apt install v4l2loopback-dkms` then
+#### Path A — Virtual camera
+
+Prepare once:
+
+- **Windows:** install [OBS Studio](https://obsproject.com/), which brings the camera.
+- **macOS:** install OBS, press **Start Virtual Camera**, allow the extension in System
+  Settings if asked, then press **Stop Virtual Camera**.
+- **Linux:** `sudo apt install v4l2loopback-dkms`, then
   `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Rigora"`.
 
-Wiring:
+Then:
 
-1. In the Puppet tab, open your rig, then toggle **Output >
-   Virtual camera**. The status bar tells you the exact device
-   name (typically *OBS Virtual Camera*).
-2. In OBS: **Sources > + > Video Capture Device** → pick the
-   device named in step 1.
+1. In Rigora, turn on **Output > Virtual camera**. The status bar shows the device name,
+   usually *OBS Virtual Camera*.
+2. In OBS, add a **Video Capture Device** source and pick that device. Leave OBS's own
+   **Start Virtual Camera** off: there is only one such camera, and Rigora is using it.
 
-**Why is the background magenta?**
+The background is magenta because a virtual camera cannot carry transparency. Remove it in
+OBS:
 
-Virtual cameras transport RGB only — DirectShow / AVFoundation /
-v4l2loopback all share that limitation. OBS treats the input as
-opaque RGB, so whatever colour Rigora puts behind the character
-is what OBS displays. Magenta `#FF00FF` is the industry-standard
-chroma-key colour because it almost never appears in skin /
-hair / eye palettes.
+1. Right-click the source and choose **Filters**.
+2. Under **Effect Filters**, add **Color Key**.
+3. Set **Key Color Type** to *Custom Color* and the color to `#FF00FF`.
+4. Start with **Similarity** 80 and **Smoothness** 30–50. If a magenta edge remains, raise
+   the similarity to 200–300.
 
-**Removing it in OBS:**
+OBS keeps the filter for next time.
 
-1. Right-click the *Video Capture Device* source → **Filters**
-2. **Effect Filters → + → Color Key**
-3. Configure:
-   - **Key Color Type**: `Custom Color`
-   - **Custom Color**: HEX `FF00FF`
-   - **Similarity**: start at `80`, raise to `200–300` if any
-     magenta edges leak through
-   - **Smoothness**: `30–50` so the cut isn't pixel-sharp
-4. Close — the filter sticks to the source, so re-enabling the
-   virtual camera later automatically picks it up.
+#### Path B — NDI
 
-#### Path B — NDI (pro grade, true alpha)
+NDI sends the picture over your network with its transparency.
 
-NDI carries RGBA over the LAN at sub-50 ms latency. No chroma
-key needed — the alpha channel survives the wire intact.
+1. Turn on **Output > NDI output**. Rigora offers to install `ndi-python` when it is
+   missing. That package includes the NDI library, so you do not need the NDI SDK. On
+   Linux, also install `avahi-daemon`.
+2. Add NDI to OBS with the [DistroAV](https://github.com/DistroAV/DistroAV) plug-in,
+   formerly called obs-ndi, and follow its installation notes.
+3. In OBS, add an **NDI Source** and pick the name Rigora shows in its status bar,
+   *Imervue Puppet*. That name is kept so existing OBS scenes still work.
 
-```bash
-pip install ndi-python
-```
+#### Path C — Window capture
 
-Plus:
+Add a **Window Capture** source in OBS, pick the Rigora window and crop it to the canvas.
+It captures the checkerboard too and follows the window's size, so it only suits a quick
+demo.
 
-1. Download **NDI Tools** from <https://ndi.video/tools/> — the
-   installer includes the runtime DLL that `ndi-python` links
-   against.
-2. Install the **obs-ndi** plugin into OBS:
-   <https://github.com/obs-ndi/obs-ndi/releases>
+### 1.5 Reset between takes
 
-Wiring:
+A motion that does not loop stops on its last frame, and live inputs leave parameters where
+they last put them. **Reset to rest** puts everything back: it stops the motion, turns off
+the live inputs, stops **Record motion** and keeps the take, removes expressions, and
+returns poses, physics and parameters to their defaults.
 
-1. In the Puppet tab, toggle **Output > NDI output**. Status bar
-   shows the source name (default *Imervue Puppet*, retained for existing receiver configurations).
-2. In OBS: **Sources > + > NDI Source** → pick the source name
-   from step 1.
+### 1.6 Watch the connection
 
-The puppet composites directly onto your OBS scene with no
-chroma-key filter. The render uses a fully-transparent
-background outside the character.
+**Output > Live status…** shows, for each output and device, the source name, resolution,
+actual and target frame rate, dropped frames, state and last error. When a receiver is too
+slow, Rigora drops old frames instead of slowing down.
 
-**`ndi-python` build prerequisites (Windows)**
-
-`ndi-python` ships only a source distribution; pip builds it
-from C++ at install time. On Windows you need:
-
-- **Visual Studio Build Tools 2022** with *Desktop development
-  with C++* workload
-- **CMake** (with *Add to system PATH* checked)
-- **NDI SDK** (separate from NDI Tools — get it from
-  <https://ndi.video/for-developers/ndi-sdk/>) installed at the
-  default `C:\Program Files\NDI\NDI 6 SDK\`
-- Environment variable `NDI_SDK_DIR` pointing at the SDK install
-
-If that's more setup than you want, stay on Path A.
-
-#### Path C — Window Capture (zero install)
-
-OBS **Sources > + > Window Capture** can grab the Rigora window
-directly. No virtual-camera driver, no SDK. Trade-offs:
-
-- Captures the whole Rigora window, chrome included — you have
-  to add an OBS *Crop/Pad* filter to chop down to just the
-  puppet area.
-- Whatever's in the puppet workspace's checker backdrop gets
-  streamed too.
-- Bound to whatever size the Rigora window is.
-
-Only use this for quick demos. For anything you'd actually
-stream, use A or B.
-
-### 1.3 The character-only render path
-
-Both Virtual Camera and NDI render the puppet to an off-screen
-framebuffer **without the checker backdrop or any editor
-chrome**. The toolbar / docks / status bar inside Rigora are
-purely for your editing convenience; only the actual character
-drawables hit the stream. The output's longest side is capped
-at 1080 px (so a 3503×7777 Cubism canvas doesn't break the
-DirectShow driver).
-
-### 1.4 Reset between takes
-
-A motion with **Loop** off stops on its last frame, **Pause** holds
-the current pose, and live inputs leave their parameters wherever
-they last put them. Click **Reset to rest** on the toolbar (or
-**Edit > Reset to rest**) to snap everything back:
-
-- Motion player snap-stops (no fade-out)
-- All live-input toggles un-check, and **Record motion** stops (the take is kept)
-- Active expressions drop
-- Pose groups return to first-member default
-- Physics chains snap back to rest
-- Parameter values reset to authored defaults
-
-Status bar confirms: *"Rig reset to neutral pose."*
-
-### 1.5 Live status and device problems
-
-**Output > Live status…** shows each output and device as it runs:
-the name the receiver sees, resolution, actual and target frame rate,
-frames dropped, connection state and the last error. For the VTS API it
-shows the number of connected plug-ins.
-
-Frames go to the virtual camera and NDI through a two-frame queue.
-When a receiver is slower than the rig, older frames are dropped and
-counted; the editor itself never waits for the receiver. If sending
-keeps failing, the output turns off and the status bar says why.
-
-Rigora recovers from common device problems on its own:
-
-| Problem | What happens |
-|---|---|
-| Camera unplugged or taken by another app | Tracking reports it and retries after 1, 2, 4, 8 and 15 s, then stops and waits for **Retry devices** |
-| Microphone unplugged | Lip-sync reports it and retries the same way |
-| Camera access denied | No retry; allow camera access in the system settings, then press **Retry devices** |
-| Face model download failed | No retry; check the network, then press **Retry devices** |
-| Camera changed in the calibration dialog while tracking | The old camera is released first, then the new one starts |
-| Computer slept | Tracking restarts once after waking |
-
-Turning an input off stops its capture thread and releases the
-device.
+| Problem | What Rigora does |
+| --- | --- |
+| Camera or microphone unplugged, or taken by another program | Retries after 1, 2, 4, 8 and 15 seconds, then waits for **Retry devices** |
+| Camera access denied | Does not retry. Allow access in the system settings, then press **Retry devices**. |
+| Face model download failed | Does not retry. Check the network, then press **Retry devices**. |
+| You choose another camera while tracking | Releases the old camera, then starts the new one |
+| Computer slept | Restarts tracking once after waking |
+| An output keeps failing | Turns it off and says why in the status bar |
 
 ---
 
 ## Part 2 — Making animations
 
-The goal: end up with a `.mp4` / `.webm` / `.gif` / `.png` file
-on disk.
+### 2.1 Record a performance
 
-### 2.1 Recording a motion from a live take
+1. Turn on the live inputs you want, or plan to move sliders yourself.
+2. Turn on **Output > Record motion** and enter a name.
+3. Perform.
+4. Turn **Output > Record motion** off. The motion appears in the **Motions** dock.
+5. Click it to play it, and save the character to keep it.
 
-This is the easiest path: drive the rig with your face / mic /
-mouse, record the parameter values as they fly, and Rigora
-bakes the take into a `Motion` you can later play / loop / save.
+If the name is taken, choose **Replace it**, **Keep both** or **Discard new take**. Adding a
+motion resets the character to rest and is one Undo step.
 
-1. Open your rig.
-2. Enable whichever live inputs you want driving the rig
-   (webcam / drag / blink / lip-sync / idle), or plan to move the
-   sliders in the **Parameters** dock yourself.
-3. **Output > Record motion**. A dialog asks for the motion name
-   (default `user_motion`); recording starts when you confirm.
-4. Perform — move your face / talk into the mic / move the
-   cursor — for however long you want.
-5. Choose **Output > Record motion** again to stop.
-6. The new motion appears in the **Motions** dock. If a motion
-   already has that name, Rigora asks: **Replace it**, **Keep both**
-   (the new take gets a numbered name) or **Discard new take**.
-   Adding it reloads the rig, which resets parameters, expressions
-   and physics to their defaults, and is one **Edit > Undo** step.
-   Click the motion to play it back, or save the rig (**File > Save
-   As…**) to persist it into the `.puppet` file.
+Rigora samples 30 times a second and leaves out parameters that did not change. It records
+the parameters themselves, so expressions and physics are not baked in. The motion's
+tooltip shows when it was recorded and with which inputs.
 
-Each take remembers when it was recorded, at what rate and which live
-inputs were on; replacing a motion also records which take it
-replaced. The **Motions** dock shows this in the motion's tooltip.
+### 2.2 Edit a motion
 
-Motion recording captures at 30 Hz. Flat tracks (parameters that
-didn't actually change during the take) are dropped automatically.
-Each remaining track gets one linear segment between every pair of
-consecutive samples. The recorder reads the parameters' own values
-(sliders, motions, live inputs), so expression overlays and physics
-outputs are not part of the take. A recorded motion has no group.
+Select the motion and choose **Edit > Edit motion…**.
 
-### 2.2 Editing a recorded motion
+![The timeline: a curve with yellow keys and purple handles](docs/assets/timeline.png)
 
-The **Motion Timeline** dialog lets you tweak a motion's keys
-post-hoc.
+1. Pick a parameter under **Track**. **Filter tracks…** shortens a long list.
+2. Drag a yellow key to change its time and value. It stays between its neighbors.
+3. Drag the purple handles to shape a `cubic-bezier` curve.
 
-1. Click the motion in the **Motions** dock so the player holds
-   it, then choose **Edit > Edit motion…**.
-2. Pick a parameter from the **Track** list. The graph shows that
-   track's keys: time runs left to right over the motion's
-   duration, and the value axis spans the parameter's own range
-   (−1 to 1 when the rig doesn't define the parameter).
-3. Drag a yellow point to move a key in time and value. It stays
-   between its neighbours, and other selected keys move with it. On
-   `cubic-bezier` segments, drag the purple handles to shape the
-   curve. The curve is drawn the way it plays.
-4. **Ease** reshapes every segment of the shown track: pick an
-   easing such as `ease-in-out-sine` and press **Apply to Track**.
-   The keys stay where they are; `elastic` and `bounce` become 16
-   linear keys per segment. **Simplify Keys** drops, on every
-   track, the keys that sit within **Tolerance** (a percentage of
-   the parameter's range) of the line through their neighbours —
-   it thins a 30 Hz take to the keys that matter, and the label
-   shows the key count before and after. The dialog doesn't add
-   single keys.
-5. Every drag updates the motion in memory and re-poses the
-   canvas at the player's current time. **File > Save As…**
-   writes the change into the `.puppet` file.
+The curve is drawn the way it plays, and the canvas follows while you drag.
 
-Working with several keys at once:
+| To… | Use |
+| --- | --- |
+| Select several keys | Drag a box over empty space. Selected keys move together. |
+| Reuse or shift keys | **Copy keys**, **Paste at…**, **Move…**, **Scale time…** |
+| Align keys to frames | **Snap**: 1/30 s, 1/60 s or 0.1 s |
+| Shape selected keys | **Tangent**: linear, smooth, flat or stepped, then **Apply to keys** |
+| Change the feel of a whole track | **Ease**, then **Apply to Track** |
+| Thin out a recording | **Simplify Keys**. It removes keys within **Tolerance** of the line between their neighbors, on every track. |
 
-- Drag over empty space to select keys with a box. **Filter tracks…**
-  narrows the **Track** list on a rig with many parameters.
-- **Copy keys** and **Paste at…** copy the selected keys to another
-  time on the same or another track; **Move…** shifts them in time and
-  value; **Scale time…** stretches or compresses their spacing.
-- **Snap** rounds key times to 1/30 s, 1/60 s or 0.1 s while dragging,
-  moving and pasting.
-- **Tangent** sets the selected keys' curves to `linear`, `smooth`,
-  `flat` or `stepped`.
-- When the motion has a sound, its waveform is drawn behind the keys
-  so mouth keys can be lined up with syllables.
+If the motion has a sound, its waveform is drawn behind the keys. The window cannot add a
+single new key. Undo works on each edit after you close it.
 
-An operation that would change nothing (no keys selected, say) says so
-under the graph and leaves the motion as it was. Each edit can be
-undone with **Edit > Undo** after the dialog closes.
+### 2.3 Make a motion without performing
 
-### 2.3 Authoring a motion by hand (no live take)
+There is no keyframe editor for new motions. Instead:
 
-The Puppet tab has no keyframe editor for new motions. To build
-one without a live performance:
+- Turn on **Output > Record motion**, move the sliders, stop, and clean up the keys as
+  above.
+- For exact keys, write `motions/<name>.json` inside the `.puppet` file, which is a zip
+  archive, and list the name in `puppet.json`. See the
+  [format specification](rigora/puppet/FORMAT.md).
 
-1. Turn on **Output > Record motion** and move the sliders in the
-   **Parameters** dock — slider changes are recorded like any
-   live input.
-2. Stop the take and adjust its keys in **Edit > Edit motion…**
-   (see 2.2).
-3. For exact keyframes, write `motions/<name>.json` inside the
-   `.puppet` zip by hand and list the name under `motions` in
-   `puppet.json` (see [`FORMAT.md`](rigora/puppet/FORMAT.md)).
+**Set key** beside a slider is a rigging tool, not a motion key. It stores the current shape
+of every deformer at that slider's value.
 
-The **Set key** button next to each slider is a rigging tool, not
-a motion keyframe: it stores every deformer's current form as a
-key on that parameter at the slider's value. **Edit > Add
-Parameter** adds a new `ParamN` slider (−1 to 1) to key.
+### 2.4 Export
 
-Parameter blends — deformer forms keyed on a grid over two or
-more parameters, e.g. `ParamAngleX × ParamAngleY` steering the
-head across a 2D grid — are read from `parameter_blends` in
-`puppet.json`; the Puppet tab has no editor for them.
+| Command | Result |
+| --- | --- |
+| **Output > Capture frame…** | One PNG with a transparent background, up to 4096 pixels on the longer side |
+| **Output > Record…** | A GIF, WebM or MP4 of what the canvas shows, at 30 fps, until you turn it off |
+| **Output > Export all motions…** | One MP4, GIF or WebM for each motion |
+| **Output > Export animation…** | One motion or composition, rendered frame by frame at the size and frame rate you choose |
 
-### 2.4 Exporting
+Use **Export animation…** for finished work, because a slow computer does not make it skip
+frames. Choose a format:
 
-| Action | Output |
-|---|---|
-| **Output > Capture frame…** | Single PNG of the current frame on a transparent background. Used for thumbnails / static portraits. |
-| **Output > Record…** | Pick a GIF / WebM / MP4 file, then frames are written at 30 fps via `imageio` until you toggle it off; the codec follows the file extension. The toolbar button is the same toggle. |
-| **Output > Export all motions…** | Pick a folder and a container (`.mp4`, `.gif` or `.webm`); every motion plays from its start and is recorded for its duration into `<motion-name>.<ext>`. Useful for batch-producing reaction clips, idle loops, etc. |
-| **Output > Export animation…** | Render one motion or composition offline, frame by frame, independent of the screen's refresh rate. Choose a PNG sequence, GIF, MP4 or WebM, the size, frame rate, time range, transparency (a PNG sequence keeps full alpha, a GIF fully transparent pixels only; MP4 and WebM need an opaque background) and a physics warm-up so hair has settled by the first frame. Video can carry the motion's sound. Exports wait in a queue that shows progress per job; a cancelled or failed export leaves no partial file, and **Retry** runs it again. An existing file is kept unless you choose to overwrite or rename; overwriting a PNG sequence replaces its `frame_NNNNN.png` files and leaves anything else in the folder alone. |
+| Format | Transparency | Sound |
+| --- | --- | --- |
+| PNG sequence | Full | No |
+| GIF | Fully transparent pixels only | No |
+| MP4, WebM | None; turn off **Transparent background** | Yes |
 
-Recording uses the same **character-only off-screen render** as
-the streaming outputs, so you don't have to crop the chrome out
-of the file. GIF / WebM / MP4 frames fit the document's aspect
-ratio into 1080 px on the long side, on a white background (these
-files carry no alpha), with each side rounded to a multiple of 16.
-The PNG capture keeps the document's size, up to 4096 px on the
-long side.
+**Physics warm-up (s)** lets hair settle before the first frame. Exports wait in a queue
+with progress, **Cancel export** and **Retry**, and a cancelled or failed one leaves no
+partial file. An existing file is kept unless you choose otherwise. Overwriting a PNG
+sequence replaces its `frame_NNNNN.png` files and nothing else in the folder.
 
-### 2.5 Sound for recorded motions
+**Record…** and **Export all motions…** fit the character into 1080 pixels on a white
+background.
 
-A motion can carry a `sound_path` — an absolute path to a WAV
-file. When playback of the motion starts, the WAV plays with it and
-follows the motion: seeking moves the sound to the same time, a
-looping motion restarts its sound each loop, and if playback drifts
-more than 80 ms from the sound the motion follows the sound clock.
-**Pause** and **Stop** silence it. Merging a
-Cubism `.model3.json` onto an open rig (see *Importing rigs*)
-fills it from the motion entry's `Sound` field, and **Live >
-Lip-sync from Audio File…** builds a new motion around a WAV: the
-mouth (`ParamMouthOpenY`) opens with its loudness, and the WAV is the
-motion's sound. Its options set the key rate, how far the mouth leads
-the sound (40 ms by default, which reads as in sync) and a silence
-gate that keeps the mouth shut between words. For any other motion,
-edit `motions/<name>.json` inside the `.puppet` zip — the Puppet
-tab has no field for it. The WAV itself stays outside
-the `.puppet` file. **Validate** lists motions whose sound file is
-missing, and **File > Relink sounds…** looks for them by name in a
-folder you choose and updates the paths in one undoable step.
+### 2.5 Add sound
 
-If `PySide6.QtMultimedia` isn't installed the audio degrades
-silently and the motion's visual track still plays.
+**Live > Lip-sync from Audio File…** makes a new motion from a WAV file: the mouth follows
+the voice, and the sound plays with it. You can set the key rate, how far the mouth leads
+the sound (40 ms by default) and the silence level at which the mouth closes.
 
-### 2.6 Arranging motions in compositions
+Sound follows the motion when you pause, seek or loop. To give another motion a sound, set
+`sound_path` in its `motions/<name>.json`; the editor has no field for it. A Cubism import
+fills it in.
 
-A composition plays several motions together on a timeline — a wave
-on the body while the face smiles, say — without editing the motions
-themselves. Open **Edit > Compositions…**:
+The WAV file stays outside the `.puppet` file. **Tools > Validate** lists missing sounds, and
+**File > Relink sounds…** finds them by name in a folder you choose.
 
-1. **New** creates a composition; set its **Duration (s)**. F2
-   renames it.
-2. Add layers. A layer is either **override** (replaces what lower
-   layers set, by its strength) or **additive** (adds its movement on
-   top). Give each layer a weight, or mute it.
-3. Select a layer and add clips: pick a motion, when it starts, an
-   optional offset into the motion and length, looping, fade-in and
-   fade-out, weight and mute. Within a layer a clip fading in
-   cross-fades over the previous one.
-4. **Preview** plays the composition on the canvas without changing
-   the rig. Problems (a missing motion, overlapping layer names,
-   negative times) are listed under the tables, and the dialog will
-   not save until they are fixed.
-5. **OK** saves the compositions in one undoable step. **Save and bake
-   into motion** also adds the selected composition as an ordinary
-   motion, which can be edited, played by hit areas or used by apps
-   that don't understand compositions.
+### 2.6 Combine motions
 
-**Output > Export animation…** offers compositions as well as motions.
-Compositions are stored in the `.puppet` file (see
-[`FORMAT.md`](rigora/puppet/FORMAT.md#composition)).
+A composition plays several motions on one timeline, such as a waving body and a smiling
+face, without changing the motions. Open **Edit > Compositions…**:
+
+1. Press **New** and set **Duration (s)**. F2 renames it.
+2. Add layers. An *override* layer replaces what the layers before it set; an *additive*
+   layer adds to it. Each layer has a weight and can be muted.
+3. Select a layer and add clips: the motion, its start, offset and length, looping, fades
+   and weight. A clip that fades in cross-fades with the one before it.
+4. Press **Preview** to watch it. Problems are listed below the tables and must be fixed
+   before you can save.
+5. Press **OK**. Or choose **Save and bake into motion** to also get an ordinary motion that
+   you can edit, or use in programs that do not know compositions.
 
 ---
 
 ## Part 3 — Desktop companions
 
-The **Desktop Pet** tab puts the rig on your desktop. Its **Characters** tab
-runs several characters at once, each with its own rig, script and settings;
-stopping one leaves the others running, and layouts remember who runs where.
-Scripts can hold behavior rules — clicks, drops, hotkeys, music beats and
-timers, with conditions, cooldowns and priorities — which the script editor
-checks and previews before they run. Characters return to a visible spot when
-a monitor is unplugged, scaling changes or the computer wakes, repaint at
-15 fps when nothing happens and stop repainting while hidden. An optional
-local LLM can write fresh lines; its replies can only trigger the character's
-own motions and expressions.
+![The Desktop Pet tab](docs/assets/pet.png)
 
-The [desktop companions guide](docs/desktop-companions.md) covers all of
-this, including the full list of events and actions; the
-[examples](examples/README.md) include a ready-made behavior script.
+1. On the **Desktop Pet** tab, press **Load bundled Imeru** or **Open Puppet…**.
+2. Turn on **Show pet on desktop**.
+3. Drag the character to move it, click it to get a reaction, and right-click it for
+   motions, expressions and size.
+
+The **Characters** page runs up to eight characters, each with its own script and settings.
+Scripts hold what a character says and how it reacts to clicks, dropped files, hotkeys and
+timers; **Edit script…** checks the rules before they run. The
+[desktop companions guide](docs/desktop-companions.md) covers all of it, and
+[an example script](examples/README.md) is ready to load.
 
 ---
 
@@ -528,147 +342,82 @@ this, including the full list of events and actions; the
 
 ### From a PNG
 
-**File > Import PNG…** asks for a mesh cell size (64 px by
-default; smaller means a denser mesh), then runs `auto_mesh` on
-the image:
+**File > Import PNG…** covers the visible pixels with a mesh and adds the standard
+parameters. A smaller cell size gives a denser mesh; the default is 64 pixels.
 
-- Covers the image with a grid of square cells and drops every
-  cell that is fully transparent
-- Seeds the Cubism-standard parameter catalogue
-  (`ParamAngleX/Y/Z`, `ParamEyeLOpen/ROpen`, `ParamMouthOpenY`,
-  `ParamBreath`, …)
-- Produces a single-drawable rig with no deformers yet — add them
-  from the **Edit** menu
-
-Good for: quick prototyping, single-character art with no layer
-separation.
+The result is one drawable without deformers, so the sliders do not move it yet. Add
+deformers from the **Edit** menu. This suits experiments and flat art.
 
 ### From a PSD
 
-**File > Import PSD…** turns each visible, non-empty layer into
-its own drawable — a quad cropped to the layer's opaque area,
-stacked in layer order — and each layer group into a Part. It then
-seeds the standard parameter catalogue and auto-rigs by layer name:
+**File > Import PSD…** makes one drawable from each visible layer and one part from each
+layer group. It rigs layers it recognizes by name:
 
-- Eye layers named with a side and a state (`eye_l_open`,
-  `EyeRClose`, …) fade on `ParamEyeLOpen` / `ParamEyeROpen`, so
-  Auto-blink swaps them
-- Mouth layers (`mouth_open`, `mouth_close`, `mouth_a` …
-  `mouth_o`) fade on `ParamMouthOpenY` and `ParamMouthForm`, so
-  Mic lip-sync swaps them
-- `head` / `face` layers share one rotation deformer keyed on
-  `ParamAngleZ` (±15°)
-- `hair` / `bang` / `fringe` layers share a warp deformer plus a
-  physics chain from `ParamAngleX` to `ParamHairFront`; the warp
-  is keyed on `ParamHairFront`, so the hair tips swing sideways
-
-Other layers (body, arms, clothing) get no deformers.
-
-Good for: artist-supplied multi-layer character files.
-
-Before anything changes, an **import preview** lists every layer —
-order (top first), group, status, drawable id, size, position,
-opacity, blend, mask and clipping — and every difference from the
-PSD, ranked *Blocks import*, *Changes result* or *Note*. Cancel
-leaves the open document untouched. How PSD features map:
-
-| PSD feature | In the puppet |
+| Layer name | Rigging |
 | --- | --- |
-| Layer group, nested group | Part, child Part; hidden groups and group opacity carry over |
-| Normal / Multiply / Linear Dodge | `normal` / `multiply` / `additive` |
-| Other blend modes | drawn as `normal` (reported) |
-| Clipping mask | `clip_mask` on the base layer's mesh — its alpha bounding box, not its exact pixels (reported) |
-| Layer mask, vector mask, fill opacity, layer effects, adjustment layers | not applied (reported) |
-| Text, smart object, fill layer | imported from the stored pixels (reported) |
-| Hidden or empty layer, layer clipped to a hidden base | skipped (reported) |
-| Name outside `A-Z a-z 0-9 _ -`, or a repeated name | stored under a sanitised, unique id (reported) |
+| An eye with side and state, such as `eye_l_open` or `EyeRClose` | Follows the blink parameters |
+| `mouth_open`, `mouth_close`, `mouth_a` … `mouth_o` | Follows the mouth parameters |
+| Contains `head` or `face` | Tilts by up to 15° with `ParamAngleZ` |
+| Contains `hair`, `bang` or `fringe` | Swings with physics when the head turns |
+
+Body, arms and clothes get no rigging. Add it with
+[part templates](#rig-doctor-and-part-templates) or deformers.
+
+First, a preview lists every layer and every difference, marked **Blocks import**,
+**Changes result** or **Note**. Cancelling changes nothing.
+
+| In the PSD | In Rigora |
+| --- | --- |
+| Groups, hidden groups, group opacity | Parts with the same nesting, visibility and opacity |
+| Normal, Multiply, Linear Dodge | The same |
+| Other blend modes | Normal |
+| Clipping mask | Clips to the rectangle around the base layer, not its exact shape |
+| Layer masks, vector masks, fill opacity, effects, adjustment layers | Not applied |
+| Text, smart objects, fill layers | The pixels stored in the file |
+| Hidden or empty layers | Skipped |
+| Names with characters other than letters, digits, `_` and `-`, or repeated names | A cleaned, unique name |
 
 ### Updating art from a PSD
 
-**File > Update art from PSD…** brings a re-exported PSD into the
-open rig without rebuilding it. Each drawable is matched to the
-layer with the same id (the id a fresh import gives the layer
-name) and the dialog lists, per row, the change, current and new
-area, issues and an action:
+When the drawing changes, export the PSD again and choose **File > Update art from PSD…**.
+Rigora matches layers to drawables by name and lets you choose for each:
 
-- **Replace pixels, keep mesh** (default for changed art) keeps
-  vertices, bone weights, morphs, deformers and motions and only
-  swaps the pixels under the existing mesh. *New art reaches past
-  the mesh* warns when the new layer is bigger than the mesh.
-- **Rebuild mesh** makes a new quad around the new art. The
-  drawable's bone weights and vertex morphs are dropped and
-  counted in the status bar.
-- **Add drawable** (new layers) inserts the layer right above the
-  layer below it in the PSD and into its group's Part.
-- **Keep / Hide** for drawables that are no longer in the PSD.
+| Action | Result |
+| --- | --- |
+| **Replace pixels, keep mesh** | New pixels under the same rig. A warning appears if the new art reaches past the mesh. |
+| **Rebuild mesh** | A new mesh around the new art. That drawable's bone weights and morphs are dropped. |
+| **Add drawable** | Adds a new layer in its place in the stack |
+| **Keep**, **Hide** | For drawables that are no longer in the PSD |
 
-A vanished drawable and a new layer in the same place are flagged
-*probably a renamed layer*; adding it is off by default. A canvas
-size that differs from the rig blocks the update. Drawables whose
-UVs are not a plain rectangle, or that share a texture, can only
-be rebuilt or skipped. The whole update is one Undo step.
+Rigora warns when a layer was probably only renamed. The canvas size must match the
+character's. Drawables that share a texture, or whose texture mapping is not a plain
+rectangle, can only be rebuilt or left as they are. The whole update is one Undo step.
 
 ### Relinking textures
 
-A file whose textures are absent says so in the status bar after
-opening. **File > Relink textures…** lists missing and unreadable
-textures with the drawables that use them and the expected size.
-*Search folder…* fills in files with the same name (any image
-format); *Choose image…* picks one by hand. Images keep the
-existing UVs, so a different size is stretched over the mesh and
-noted. Relinking is one Undo step.
+If a file opens with missing textures, **File > Relink textures…** lists them. **Search
+folder…** finds images with the same name, and **Choose image…** picks one by hand. An image
+of a different size is stretched over the mesh.
 
 ### From a Cubism `.moc3`
 
-**File > Import Cubism…** first shows a note on the import modes
-(tick *Don't show this again* to skip it). It accepts both raw
-`.moc3` files and the matching `.model3.json` manifest —
-whichever the user picks, when the workspace has no rig open yet
-the importer runs the sample-and-reconstruct conversion
-end-to-end:
+**File > Import Cubism…** opens a `.moc3` or its `.model3.json`. Converting needs the Cubism
+SDK for Native, which you download from [Live2D](https://www.live2d.com/sdk/about/) under
+its license. Point the environment variable `CUBISM_CORE_DLL` at its Core library, or
+unpack the SDK into a folder named `sdk` in the folder you start Rigora from.
 
-1. Loads `.moc3` via the Cubism Native SDK (user-supplied — drop
-   the SDK under `<cwd>/sdk/` or point `CUBISM_CORE_DLL` env var
-   at the DLL). Picking the raw `.moc3` works as long as the
-   matching `.model3.json` sits next to it; the workspace looks
-   the manifest up automatically.
-2. Sweeps every Cubism parameter through its min / max values
-   and records the deformed vertex positions per drawable.
-3. Captures parameter-driven *visibility* transitions too — so
-   gesture toggles like "peace sign" / "face cover" / "cry" /
-   etc. survive the conversion.
-4. Folds the existing motion / expression / physics / hit-area /
-   display-name sidecars from the `.model3.json` bundle into the
-   puppet. Motions in the bundle's `motions/` folder that the
-   manifest doesn't list join the `Idle` group.
+A preview lists the files found, the files missing and what will not carry over. It does not
+load the SDK. **Import** stays off while something essential is missing.
 
-The converted rig opens in the canvas; **File > Save As…** writes
-it as a self-contained `.puppet` zip you can ship without
-redistributing the Cubism SDK (the SDK is never bundled — that's
-required by Live2D's Free Material License).
+The conversion moves each parameter through its range and records how the model deforms and
+which parts appear, so the result is close to the original but not identical. Motions,
+expressions, physics, hit areas and names come along. The saved `.puppet` file works without
+the SDK. Check that the model's license allows what you want to do with it.
 
-> **Merging onto an existing rig.** When a `.puppet` is already
-> loaded, picking a `.model3.json` instead layers its JSON-only
-> metadata onto the active document: the motions, expressions,
-> physics, hit areas and pose groups whose name or id isn't there
-> yet, plus display names — useful for retargeting a
-> Cubism motion library onto a hand-authored PSD rig. The raw
-> `.moc3` path always builds a fresh document; if you want to
-> add motions to an existing rig, pick the `.model3.json` or one
-> of the per-asset `.motion3.json` / `.exp3.json` /
-> `.physics3.json` / `.pose3.json` / `.cdi3.json` files instead.
-
-Picking a `.moc3` or `.model3.json` opens a **Cubism import
-preview** first. It reads only the JSON files — it never loads the
-Cubism SDK — and lists each referenced file as found or missing
-plus the differences: motion curves the runtime does not model
-(`PartOpacity`, `Model`), missing sounds, user data, pose groups
-that a full conversion does not read, sampled keyform
-approximation, and, when merging, motions or expressions skipped
-because the name exists, hit areas without a matching drawable and
-parameters the rig lacks. A missing `.moc3`, a missing Cubism
-Core library or a missing sidecar that would stop a merge
-disables **Import**.
+**Add Cubism data to an open character.** With a character open, pick a `.model3.json`, or a
+single `.motion3.json`, `.exp3.json`, `.physics3.json`, `.pose3.json` or `.cdi3.json`.
+Rigora adds what the character does not have yet. Picking a `.moc3` always starts a new
+character.
 
 ---
 
@@ -676,286 +425,192 @@ disables **Import**.
 
 ### Parameters
 
-Every animated value is a *parameter* with a min, max, and
-default. Each of a parameter's `keys` stores deformer forms at one
-parameter value; the runtime interpolates linearly between the two
-keys around the current value and holds the end keys beyond them.
-See `rigora/puppet/standard_params.py` for the Cubism-standard
-ids the input drivers expect.
+A parameter has a minimum, maximum and default. Its keys store deformer shapes at certain
+values, and Rigora blends between them. Live inputs expect the standard Cubism names listed
+in [`standard_params.py`](rigora/puppet/standard_params.py).
+
+*Parameter blends* store shapes on a grid of two or more parameters, such as turning and
+nodding the head together. They are read from `puppet.json`; the editor cannot change them.
 
 ### Deformers
 
-- **Rotation** — anchor + angle, applied to the drawables in the
-  deformer's own `drawables` list. `parent` only sets the order:
-  parents run before their children, but a parent's rotation moves
-  just the drawables it lists, and a child's anchor doesn't follow
-  it. To carry the head and arms with a body lean, list them in
-  the body deformer too.
-- **Warp** — `rows × cols` bilinear lattice over a `bounds`
-  rectangle; vertices inside follow the grid, vertices outside
-  stay put. Used for cheek squashes, clothing folds, hair swing.
-- **Bone rotation** — `bone_rotation` deformers (bone id, anchor,
-  angle) skin the drawables that carry `bone_weights`: each vertex
-  blends the bones' rotations by its weights. Bones don't inherit
-  each other's rotation either.
-- **Vertex morphs** — Cubism-style per-drawable delta arrays
-  blended linearly between the parameter's default and its
-  extremes. The `.moc3` converter produces these.
+| Deformer | What it does |
+| --- | --- |
+| **Rotation** | Turns the drawables it lists around an anchor |
+| **Warp** | Bends what lies inside its rectangle with a grid, for cheeks, folds and hair |
+| **Bone rotation** | Turns vertices according to their bone weights |
+| **Vertex morph** | Moves single vertices, made by the Cubism conversion |
 
-### Pose groups
+A parent only decides the order: it does **not** carry its children along. To move the head
+with the body, list the head's drawables in the body's deformer too.
 
-Mutually-exclusive drawable visibility. Only one member of a
-group is shown at a time: pick it in the **Pose** dock, which
-lists each group's members, and the others are hidden.
-Used for weapon swaps, mouth-shape variants, costume changes.
-The group's first member is the one shown by default; the
-members' own `visible` flags don't apply.
+### Organising deformers and parameters
 
-### Physics
+The **Bones** dock shows deformers as a tree. Search it, drag a row onto another to make it a
+child, drop it between rows to place it beside them, or on empty space to detach it. **Up**
+and **Down** change the order, **Lock** protects a deformer from being moved, and **Hide**
+takes it off the list.
 
-Verlet pendulum chains for hair / cloth / ribbons. An *input
-parameter* (e.g. `ParamAngleX`) moves the chain's anchor
-sideways; gravity + damping + per-particle springs pull the chain
-back toward rest; the tip's sideways displacement maps back to an
-*output parameter* (e.g. `ParamHairFront`), clamped to −1…1. At
-rest the output equals the input, so the chain reads as a swing
-that lags and overshoots whenever the input changes.
-
-While the Puppet tab is shown and the rig has chains, the canvas
-steps them about 60 times a second on a clock of its own, so they
-keep swinging after the input stops. A chain's output overrides
-any slider, motion or expression value on that parameter.
-**Reset to rest** snaps every chain back to rest.
-
-Chains come from a Cubism import (`.physics3.json`), from the PSD
-auto-rig's hair rule, from a part template, or from **Tools > Physics
-chains…**, which edits them: the input and output parameters, particle
-count, length, stiffness, damping and gravity, with presets you can save and
-reuse. It warns about chains that cannot work (a missing parameter, an output
-that is also the input) and about settings that saturate the output, and
-each change is one Undo step. Chains are stored in `physics.json` inside the
-`.puppet` file.
+The **Parameters** dock groups sliders by body part. **Filter parameters…** narrows it, and
+**Reset all** restores the defaults. The menu beside each slider has **Edit range…** and
+**Preview key forms**. A range that would leave existing keys outside it is refused.
 
 ### Editing meshes and weights
 
 Turn on **Mesh > Edit mesh**, then:
 
-- click a vertex to select it, **Shift**-click to add one, or drag over empty
-  canvas to box-select (**Shift** adds to the selection);
-- drag a selected vertex to move the whole selection;
-- **Lock selected vertices** keeps them still while you drag the rest;
-  **Unlock all vertices** releases them;
-- **Show weights…** colours the mesh by one bone's weights;
-  **Smooth weights**, **Normalize weights** and **Mirror weights left →
-  right** edit the selection's bone weights;
-- **Mirror selected vertices** and **Delete selected vertices…** change the
-  mesh; deleting lists what it will affect (triangles, weights, morphs) before
-  it runs.
-
-Every edit is one Undo step.
-
-### Organising deformers and parameters
-
-The **Bones** dock lists deformers as a tree. Search by name, drag a row onto
-another to change its parent (between two rows to place it next to them, or
-onto empty space to detach it), move rows
-with **Up** / **Down**, **Lock** a deformer so it cannot be reparented or
-reordered, and **Hide** it from the list (**Show hidden** brings hidden rows back). A parent cycle is
-shown as a warning naming the deformers involved.
-
-The **Parameters** dock groups sliders into Head, Eyes, Mouth, Body, Hair and
-Other, and **Filter parameters…** narrows the list. Each slider's **⋯** menu
-has **Edit range…** (a range that would leave existing keys, blend keys or
-expression values outside it is refused) and **Preview key forms**, which steps through the parameter's keys. **Reset all** returns every
-slider to its default.
+- Click a vertex, or drag a box on empty canvas. Hold **Shift** to add to the selection.
+- Drag a selected vertex to move the selection.
+- **Lock selected vertices** holds them still while you move others.
+- **Show weights…** colors the mesh by one bone. **Smooth weights**, **Normalize weights**
+  and **Mirror weights left → right** work on the selection.
+- **Mirror selected vertices** and **Delete selected vertices…** change the mesh. Deleting
+  first lists what it affects.
 
 ### Rig doctor and part templates
 
-**Tools > Rig doctor…** checks the rig and groups what it finds by kind:
-mesh problems (zero-area or broken triangles, duplicate or unused vertices),
-bone weights that do not add up to 1, left/right drawables without a mirrored
-partner, standard rigging the auto-rig would add (such as a head tilt or hair
-swing), and everything **Validate** reports. Pick findings to see a preview of
-each fix, then apply them together as one Undo step. The same
-checks run from the command line with `rigora rig-doctor`.
+**Tools > Rig doctor…** groups what it finds:
 
-**Tools > Part templates…** adds ready-made rigging to the drawables you
-choose: **eye blink**, **mouth shapes**, **head turn** (it reuses an existing
-head tilt instead of stacking a second one) and **sway**. The dialog shows
-what each template will create and warns when it overlaps existing rigging.
+- meshes with broken, empty or duplicate geometry
+- bone weights that do not add up to 1
+- left and right drawables without a partner
+- standard rigging that is missing
+- everything **Tools > Validate** reports
+
+Tick the fixes you want, press **Preview changes**, then **Apply ticked fixes**. The same
+checks run from a terminal with `rigora rig-doctor`.
+
+**Tools > Part templates…** adds **Eye blink**, **Mouth shapes**, **Head turn** or **Sway** to
+the drawables you choose. It shows what it will create and warns when that overlaps
+existing rigging.
+
+### Physics
+
+A physics chain makes hair, cloth or ribbons lag and swing. An input parameter such as
+`ParamAngleX` moves the top of the chain, and the tip's swing drives an output parameter
+such as `ParamHairFront`, between −1 and 1. The output wins over sliders, motions and
+expressions on that parameter.
+
+**Tools > Physics chains…** edits the parameters, number of particles, length, spring, damping
+and gravity, and stores presets. It warns about chains that cannot work and settings that
+hit the limit. Chains also come from Cubism imports, hair layers in a PSD and part
+templates.
 
 ### Expressions
 
-Stacks of parameter overrides applied on top of slider / motion
-values. Modes: `additive` (final = base + value), `multiply`
-(final = base × value), `overwrite` (final = value). Toggle them
-from the **Expressions** dock; active expressions apply in the
-order they were switched on.
+An expression changes parameters on top of sliders and motions: it adds, multiplies or
+overwrites. Turn expressions on in the **Expressions** dock. Several can be active, in the
+order you turned them on. Imeru has seven, including `smile`, `surprised` and `sleepy`.
 
-Used for momentary moods: *smile*, *surprised*, *angry*. The
-bundled Imeru rig ships with 7 expressions (`smile` / `happy` /
-`surprised` / `sad` / `angry` / `blush` / `sleepy`).
+### Pose groups
+
+A pose group shows one of several drawables, such as different hand props. Choose it in the
+**Pose** dock; the first one is the default.
 
 ### Hit areas
 
-Named click regions. A hit area's region is the bounding box of
-its drawables at their current, deformed positions; left-clicking
-inside one (with **Edit mesh** off) runs its actions. Its `motion`
-names a motion group — a random motion of that group plays
-(`TapHead` picks one of the `TapHead` motions); when no motion
-carries that group, the motion of that name plays. Its `expression`
-toggles that expression (click body → toggle `surprised`). Where
-boxes overlap, the area with the frontmost drawable wins.
+A hit area is a named region you can click while **Edit mesh** is off. It plays a random
+motion from a group, turns an expression on or off, or both. Clicking Imeru's head plays a
+`TapHead` motion, and clicking her body a `TapBody` one.
 
-The bundled Imeru rig defines two: clicking her head (`Head`)
-plays a `TapHead` motion and clicking her body (`Body`) a `TapBody`
-motion. A rig converted with **File > Import Cubism…** brings
-the model's `HitAreas` along as regions without actions; give
-them a `motion` or `expression` in the `hit_areas` list of
-`puppet.json` to make them respond. The Puppet tab has no
-hit-area editor.
+The editor cannot create hit areas. Edit `hit_areas` in `puppet.json`, for example to give
+areas from a Cubism import something to do.
 
 ---
 
-## Optional dependencies
+## Optional packages
 
-The Puppet tab's core (rendering, parameter system, motion
-playback, PNG / PSD / Cubism import) runs on the default
-`requirements.txt` set. Heavier dependencies are loaded behind
-`try / except` so the rest of the tab keeps working when they're
-missing.
+Importing, rigging, animating and exporting work without extra packages. Turning on one of
+these in the editor offers to install what is missing, and **File > Install dependencies…**
+installs the packages for the first four at once.
 
-| Feature | Optional dep | Install |
-|---|---|---|
-| Webcam face tracking | `opencv-python` + `mediapipe` | `pip install opencv-python mediapipe` |
-| Microphone lip-sync | `sounddevice` | `pip install sounddevice` |
-| Virtual camera output | `pyvirtualcam` + platform driver | `pip install pyvirtualcam`, see Path A above |
-| NDI output | `ndi-python` + NDI runtime + NDI SDK (build-time) | see Path B above |
-| Cubism `.moc3` import | user-supplied Cubism Native SDK DLL | <https://www.live2d.com/sdk/about/> |
-| Motion sound playback | `PySide6.QtMultimedia` | Usually ships with PySide6 — install via your platform's QtMultimedia package if missing |
-| Animation export as GIF / MP4 / WebM | `imageio` + `imageio-ffmpeg` (in the `gui` extra) | `pip install "rigora[gui]"`; PNG sequences need neither |
-| VTS API input | `PySide6.QtWebSockets` | Ships with PySide6 |
-| Desktop pet global hotkeys | `pynput` | `pip install "rigora[hotkeys]"` |
-| Desktop pet music rhythm | `sounddevice` with a WASAPI loopback device (Windows) | `pip install "rigora[lipsync]"` |
-| Desktop pet LLM dialogue | A local [Ollama](https://ollama.com) server (or any HTTPS endpoint with the same API) | Installed separately; nothing is downloaded by Rigora |
+| Feature | Package | Extra |
+| --- | --- | --- |
+| Webcam tracking | `opencv-python`, `mediapipe` | `webcam` |
+| Microphone lip-sync | `sounddevice` | `lipsync` |
+| Virtual camera | `pyvirtualcam`, and [a camera](#path-a--virtual-camera) | `virtual-camera` |
+| NDI output | `ndi-python` | `ndi` |
+| Global hotkeys for desktop characters | `pynput` | `hotkeys` |
+| Cubism conversion | [Cubism SDK for Native](#from-a-cubism-moc3), by hand | – |
 
-Toggling a feature whose Python package is missing opens the
-package installer for it and switches the feature on once the
-install finishes. When the package is there but the device or
-runtime fails (no microphone, no virtual-camera driver, no NDI
-runtime), the toggle switches back off and the status bar says
-why. There's also a one-shot **File > Install dependencies…**
-action that batch-installs every optional Python package; the
-Cubism SDK and NDI runtime have to be installed by hand because
-of licensing.
+To install by hand, name the extras in your Rigora checkout, using its own Python:
+
+```powershell
+.venv\Scripts\python.exe -m pip install ".[gui,webcam,lipsync]"
+```
 
 ---
 
-## Keyboard shortcuts
+## Keyboard and mouse
 
 | Keys | Action |
-|---|---|
-| **Ctrl+S** | Save (asks for a file the first time) |
-| **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo the last rig edit |
-| **F2** | Rename the selected composition (Compositions dialog) |
-| **Shift** + click or drag | Add to the vertex selection (Edit mesh) |
+| --- | --- |
+| **Ctrl+S** | Save |
+| **Ctrl+Z**, **Ctrl+Shift+Z** | Undo, redo |
+| **F2** | Rename a composition |
 
-Everything else is on the menus and toolbar. The canvas takes these mouse
-inputs:
-
-| Input | Action |
-|---|---|
-| **Middle-button drag** | Pan |
-| **Mouse wheel** | Zoom (cursor-anchored); **Tools > Fit to Window** re-fits |
-| **Left-click** | Run the hit area under the cursor; with **Edit mesh** on, select the vertex within 8 px of the cursor (frontmost drawable first), or start a box selection on empty canvas |
-| **Left-drag** | With **Edit mesh** on, move the selected vertices (locked ones stay put) |
-| **Right-click** | Clear bone-selection overlay |
+| Mouse on the canvas | Action |
+| --- | --- |
+| Wheel | Zoom at the pointer. **Tools > Fit to Window** resets it. |
+| Middle-button drag | Pan |
+| Left-click | Trigger a hit area; with **Edit mesh** on, select the vertex within 8 pixels |
+| Left-drag | With **Edit mesh** on, move or box-select vertices |
+| **Shift** + click or drag | With **Edit mesh** on, add to the selection |
+| Right-click | Clear the highlighted bone |
 
 ---
 
 ## Troubleshooting
 
-### "Webcam tracking starts and nothing happens"
+### Webcam tracking is on, but nothing moves
 
-The preview window pops up showing the camera feed; if there's
-no face visible, no parameters get driven. The preview's status
-line shows *"No face in frame"*. Move into frame or improve
-lighting.
+Look at the preview window. If it says *No face in frame*, move into the picture or add
+light. If it stays black, another program is using the camera or the system blocks it: check
+the camera page of the system's privacy settings.
 
-If the preview is black: the camera is busy (another app has
-it) or the OS denied camera access. macOS asks for camera
-permission on first use — check System Settings → Privacy &
-Security → Camera.
+### Webcam tracking keeps losing the camera
 
-### "Webcam tracking keeps saying the camera was lost"
+The camera was unplugged or taken by another program. Close the other program and press
+**Retry devices** in **Output > Live status…**.
 
-The camera stopped delivering frames — usually it was unplugged or another
-app took it. Rigora retries after 1, 2, 4, 8 and 15 seconds and then waits;
-**Output > Live status…** shows the countdown, and **Retry devices** tries
-again at once. If access was denied, allow the camera in the system privacy
-settings first. A failed face-model download is not retried automatically:
-check the network and press **Retry devices**.
+### A tracker's values have no effect
 
-### "A tracker's values are ignored"
+Something else controls the parameter; **Live > Input sources…** shows what. Error 454 means
+another plug-in holds it, and error 6000 means the plug-in sends more than 120 requests a
+second. See [VTS API](docs/vts-api-support.md).
 
-Open **Live > Input sources…**: another source probably controls the
-parameter. A slider you are dragging, a playing motion and other plug-ins take
-precedence over a VTS plug-in. A plug-in sending more than 120 requests a
-second gets error 6000; a parameter held by another plug-in gives error 454.
-See [VTS API support](docs/vts-api-support.md).
+### OBS shows a magenta background
 
-### "Export animation says a capability is missing"
+That is expected with the virtual camera. Add the
+[Color Key filter](#path-a--virtual-camera).
 
-PNG sequences need a desktop session with OpenGL; GIF needs `imageio`; MP4
-and WebM need `imageio-ffmpeg`. From the command line this is exit status 4
-with error code `capability_missing`. A cancelled or failed export never
-leaves a partial file.
+### The virtual camera does not start
 
-### "OBS shows magenta background"
+Install OBS first. If OBS's own virtual camera is running, stop it, because both use the
+same device.
 
-By design — see Path A in the streaming section above. Add an
-OBS Color Key filter on the *Video Capture Device* source with
-`Custom Color = #FF00FF`.
+### An export says a capability is missing
 
-### "ndi-python install fails with `cmake` not found"
+PNG sequences need a desktop with OpenGL. GIF also needs `imageio`, and MP4 and WebM need
+`imageio-ffmpeg`. Both are in the `gui` extra.
 
-`ndi-python` builds from source. Install CMake, the Visual
-Studio C++ Build Tools, and the NDI SDK — see Path B prereqs.
-If you don't need NDI specifically, use Path A (Virtual Camera).
+### The character stays in the motion's last pose
 
-### "Motion plays but rig stays at last pose afterwards"
+A motion that does not loop holds its last frame. Press **Stop** to ease back, or **Reset to
+rest** to reset everything.
 
-With **Loop** off in the Motions dock, a motion that reaches its
-end holds its last frame, and **Pause** holds the current pose.
-**Stop** eases the motion's parameters back to their defaults over
-the motion's fade-out (0.5 s unless the motion sets its own).
-**Reset to rest** on the toolbar puts every parameter,
-expression, pose group and physics chain back in one step.
+### My pet script was not loaded
 
-### "My pet script was not loaded"
+A script with a faulty rule is refused as a whole, and the previous script stays. Open **Edit
+script…**, go to **Behaviors** and press **Check**. Each problem says where it is, for
+example `rules[2].do[0]: unknown action 'shout'`.
 
-A script whose behavior rules have a problem is refused as a whole, and the
-character keeps its previous script. Open **Edit script… > Behaviors** and
-press **Check**: each problem names its place, for example
-`rules[2].do[0]: unknown action 'shout'`.
+### A converted Cubism character shows all its props at once
 
-### Cubism converter shows the camera as a "phantom hand"
-
-The peace-sign / camera / face-cover gestures on converted Cubism
-rigs are driven by Cubism dynamic-visibility flags. The converter
-records those transitions as `opacity_keys` curves, so each prop
-only appears while its parameter is up. If a converted `.puppet`
-shows the props all the time, its drawables lack those curves —
-re-convert via **File > Import Cubism…** and save the result.
+It was converted without the curves that hide them. Convert the `.moc3` again and save the
+result.
 
 ---
 
-## File format reference
-
-The `.puppet` file format is a zip container with JSON manifests
-and PNG textures. Full spec at
-[`rigora/puppet/FORMAT.md`](rigora/puppet/FORMAT.md).
-
-Bundled demo rig: [`examples/puppet/imeru.puppet`](examples/puppet/imeru.puppet), rebuilt
-by `examples/puppet/imeru/build.py`
-(see [`examples/puppet/README.md`](examples/puppet/README.md)).
+The `.puppet` format is described in [`FORMAT.md`](rigora/puppet/FORMAT.md), and the way Imeru
+is built in [the example's README](examples/puppet/README.md).

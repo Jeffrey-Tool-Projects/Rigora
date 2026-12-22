@@ -1,122 +1,100 @@
 ---
 title: User guide
-description: Choose a workflow for character artwork, animation, live output, or desktop companions.
+description: Import art, rig it, animate it, go live and export. A short path through each job.
 permalink: /user-guide/
 ---
 
-## Start from an existing model
+This page shows where each job starts. The **puppet guide** explains every step in
+detail, in [English](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.md),
+[繁體中文](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.zh-TW.md) and
+[简体中文](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.zh-CN.md).
 
-Open a `.puppet` file or select **File > Examples > Imeru**. The bundled example
-contains parameters, motions, expressions, and physics bindings. Save a copy
-before changing it.
+| I want to… | Start with |
+| --- | --- |
+| Turn a drawing into a character | [Import your art](#import-your-art) |
+| Make it move properly | [Rig it](#rig-it) |
+| Make an animation or video | [Animate and export](#animate-and-export) |
+| Stream with it | [Perform live](#perform-live) |
+| Have it on my desktop | [Desktop companions](desktop-companions.md) |
 
-Use **Parameters** to pose the model and **Motions** to play authored motion.
-**Reset to rest** restores the neutral pose. The same parameter system drives
-manual editing, recorded animation, and live inputs.
+A character moves through its **parameters**, such as `ParamAngleX` for turning the
+head. Sliders, motions, webcam tracking and desktop scripts all drive the same
+parameters, so what you rig once works everywhere.
 
-## Import your artwork
+## Import your art
 
-Use the editor's import actions for PNG, PSD, or Cubism content. A PNG can also
-be converted through the command line:
+| You have | Choose | You get |
+| --- | --- | --- |
+| One transparent PNG | **File > Import PNG…** | One textured mesh and the standard parameters, ready for you to rig |
+| A layered PSD | **File > Import PSD…** | One drawable per layer, with eyes, mouth, head and hair rigged from the layer names |
+| A Cubism model | **File > Import Cubism…** | A converted rig with its motions, expressions and physics |
 
-```text
-rigora puppet-from-png character.png --destination character.puppet --cell-size 64
-rigora puppet-validate character.puppet --json
-rigora editor character.puppet
-```
+PSD and Cubism imports first show a preview of every layer or file and everything
+the import cannot carry over. Nothing changes until you accept it. Cubism `.moc3`
+files also need Live2D's SDK, which you download yourself. See
+[Importing rigs](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.md#importing-rigs).
 
-PNG conversion creates a textured mesh and standard parameters. Refine the
-mesh and bindings in the editor to suit the drawing. Layered artwork gives you
-more control over parts that need to move independently.
+When the drawing changes later, **File > Update art from PSD…** replaces the
+pixels and keeps the rig. **File > Relink textures…** and **File > Relink sounds…**
+repair missing files.
 
-PSD and Cubism imports open a preview first. It lists every layer or referenced
-file and each feature the rig cannot reproduce, such as layer masks, unsupported
-blend modes or motion curves the runtime does not model, so nothing is dropped
-silently. When the artwork changes later, **File > Update art from PSD…** swaps
-the pixels into the existing rig and keeps meshes, weights and motions;
-**File > Relink textures…** repairs missing textures. Both are a single Undo step.
+## Rig it
 
-Cubism import has separate requirements for source data and proprietary SDK
-components. Those binaries are not bundled. Consult the
-[detailed import guide](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.md#importing-rigs)
-before preparing Cubism assets.
+1. Run **Tools > Rig doctor…**. It lists broken meshes, weights and missing standard
+   rigging, and previews each fix.
+2. Add blinking, mouth shapes, a head turn or a sway with **Tools > Part templates…**.
+3. Adjust vertices and bone weights from the **Mesh** menu.
+4. Add hair and cloth movement with **Tools > Physics chains…**.
+5. Run **Tools > Validate** before you share the file.
 
-## Record and export animation
+Each change is one **Edit > Undo** step. Details are in
+[Advanced rig features](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.md#advanced-rig-features).
 
-1. Open a rig and set its starting pose.
-2. Choose **Output > Record motion** and perform. When the name is taken,
-   choose whether the new take replaces the motion, is kept beside it, or is
-   discarded.
-3. Open **Edit > Edit motion…** to adjust keys: box-select, copy and paste,
-   move, scale time, snap and set tangents. A motion's sound is drawn as a
-   waveform behind its keys.
-4. Arrange several motions in **Edit > Compositions…** — layers, clips, fades
-   and weights — and preview them without changing the rig.
-5. Choose **Output > Export animation…** to render a motion or composition
-   frame by frame as a PNG sequence, GIF, MP4 or WebM, with or without
-   transparency and sound.
+## Animate and export
 
-Exports run in a queue that shows progress and can be cancelled or retried; a
-cancelled export leaves no partial file. Video support uses the dependencies
-installed by the `gui` extra. Save the `.puppet` document as well as the
-rendered output so you can continue editing.
+![The motion timeline: a curve with yellow keys and purple handles](assets/timeline.png)
+
+1. Turn on **Output > Record motion** and perform, or move the sliders. Turn it off
+   to keep the take.
+2. Clean up the keys in **Edit > Edit motion…**.
+3. Combine motions on a timeline in **Edit > Compositions…**.
+4. Render with **Output > Export animation…**.
+
+| Format | Transparency | Sound |
+| --- | --- | --- |
+| PNG sequence | Full | No |
+| GIF | Fully transparent pixels only | No |
+| MP4, WebM | None; needs an opaque background | Yes |
+
+Exports run in a queue. A cancelled or failed export leaves no partial file. For a
+quick clip of what is on the canvas, use **Output > Record…**.
 
 ## Perform live
 
-Live controls can drive head movement, blinking, mouth movement, and other
-parameters. Start with mouse tracking and automatic blinking, then add the
-inputs you need.
+Turn on inputs in the **Live** menu:
 
-| Input | Purpose |
-| --- | --- |
-| Drag-track head | Move head and gaze parameters with the pointer over the canvas. |
-| Auto-blink | Blink without a camera. |
-| Mic lip-sync | Drive mouth parameters from microphone input. |
-| Webcam tracking | Drive facial parameters from face landmarks. |
-| Auto idle and idle motions | Add movement while no motion is being performed. |
+| Input | Moves | Needs |
+| --- | --- | --- |
+| **Drag-track head** | Head and eyes, after the mouse pointer | – |
+| **Auto-blink** | Eyelids | – |
+| **Auto idle**, **Idle motions** | Breathing, and a random idle motion now and then | – |
+| **Mic lip-sync** | Mouth | `lipsync` extra |
+| **Webcam tracking** | Head, eyes, gaze and mouth | `webcam` extra |
 
-**Live > Input devices and calibration…** chooses the camera and microphone,
-sets sensitivity, dead zone and smoothing, captures your neutral pose, and
-decides how the rig returns to rest when tracking is lost or the camera stops.
-When several inputs
-drive the same parameter, one controls it at a time; **Live > Input sources…**
-shows which. Unplugged devices are retried automatically, and **Output > Live
-status…** shows each output's real name, resolution, frame rate, dropped frames
-and errors.
+Choose devices and tune tracking in **Live > Input devices and calibration…**. When
+two inputs want the same parameter, one of them controls it at a time;
+**Live > Input sources…** shows which. Trackers that speak the VTube Studio protocol
+can connect through **Output > VTS API** ([what it supports](vts-api-support.md)).
 
-Virtual camera and NDI output can send the rendered character to compatible
-streaming software. Install the relevant extra and configure the receiving
-application. The VTS API accepts parameter input from compatible trackers; see
-[VTS API support](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/docs/vts-api-support.md)
-for what it covers. The [reference]({{ '/reference/' | relative_url }}#optional-features)
-lists their dependencies.
+Send the character to OBS with **Output > Virtual camera** or **Output > NDI output**.
+The virtual camera has no transparency, so the background is magenta for you to key
+out; NDI keeps transparency. **Output > Live status…** shows frame rates, dropped
+frames and device errors. Setup steps are in
+[Live streaming to OBS](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.md#part-1--live-streaming-to-obs).
 
-## Load a desktop companion
+## Save and recover your work
 
-Open the **Desktop Pet** tab and select **Load bundled Imeru**, or load your
-own supported model. Use its controls to adjust visibility and interaction.
-Desktop companions also support scripts, schedules, and optional hotkeys.
-
-The **Characters** tab runs several characters at once, each with its own rig,
-script and settings, and saves their arrangement as layouts. Scripts can hold
-behavior rules — events such as clicks, drops, hotkeys, beats and timers,
-with conditions and actions — that the script editor checks and previews
-before they run. The [desktop companions guide]({{ '/desktop-companions/' | relative_url }})
-covers characters, behavior rules, the local LLM, monitors and resource use.
-
-Global hotkeys need the `hotkeys` extra. Each is one key press, with or without
-modifiers, and once enabled they work again after a restart. System tray availability and desktop
-window behavior depend on the operating system and desktop session.
-
-## Read the detailed workflows
-
-The repository maintains longer guides for live streaming, animation, import,
-shortcuts, and troubleshooting:
-
-- [English Puppet guide](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.md)
-- [繁體中文指南](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.zh-TW.md)
-- [简体中文指南](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/puppet_guide.zh-CN.md)
-
-Use this site's [getting-started instructions]({{ '/getting-started/' | relative_url }})
-for installation. Some longer-guide screenshots and wording also describe the
-editor when embedded in Imervue.
+**Ctrl+S** saves, and **File > Save As…** writes a copy. Rigora also keeps recovery
+copies of unsaved work: **File > Autosave interval…** sets how often, and
+**File > Recover document…** opens one after a crash as an unsaved document, so your
+original file stays as it was.

@@ -1,124 +1,158 @@
 ---
-title: Reference
-description: Command-line operations, optional dependencies, archive schemas, and settings locations.
+title: Commands and files
+description: Commands, MCP tools, exit statuses, optional packages, the .puppet format and settings.
 permalink: /reference/
 ---
 
-## Command-line operations
+## Commands
 
-The `rigora` executable is installed into the active Python environment.
+Installing Rigora adds the `rigora` command to its Python environment. Add `--help`
+to any command for its options.
 
-| Command | Result |
+**Open and serve**
+
+| Command | What it does |
 | --- | --- |
-| `rigora editor [path]` | Opens the editor, optionally with a `.puppet` document. |
-| `rigora puppet-from-png SOURCE --destination DESTINATION` | Creates a rig from a PNG. `--cell-size` defaults to 64. |
-| `rigora puppet-inspect PATH` | Reports geometry, parameters, motions, expressions, parts, and physics. |
-| `rigora puppet-validate PATH --json` | Checks schemas, archive structure, and rig consistency. |
-| `rigora puppet-schema --name NAME` | Prints a schema. Names are `puppet`, `motion`, `expression`, and `physics`. |
-| `rigora psd-preview SOURCE` | Lists a PSD's layers and every feature an import cannot carry over. |
-| `rigora puppet-from-psd SOURCE --destination DESTINATION` | Imports a layered PSD as a rig and reports the differences. `--no-auto-rig` skips the automatic rig. |
-| `rigora cubism-preview PATH [--against RIG]` | Previews a Cubism `.model3.json` import without the Cubism SDK. |
-| `rigora rig-doctor PATH [--fixes JSON] [--destination OUT]` | Diagnoses a rig. With `--fixes '["safe"]'` (or finding ids) it previews the repairs, and with `--destination` applies and saves them. |
-| `rigora update-art PATH --psd PSD [--destination OUT]` | Plans an art update from a re-exported PSD; with `--destination` applies it. `--actions` and `--mapping` take JSON objects. |
-| `rigora motion-compress PATH --motion NAME --destination OUT` | Drops redundant keys; `--tolerance` is a percentage of each parameter's range (0–25, default 1). |
-| `rigora bake-composition PATH --composition NAME --destination OUT` | Bakes a composition into a new motion; `--fps` defaults to 30. |
-| `rigora export-animation PATH --destination OUT (--motion NAME \| --composition NAME)` | Renders offline: `--format png_sequence\|gif\|mp4\|webm`, `--width`, `--height`, `--fps`, `--start`, `--end`, `--no-transparent`, `--physics-warmup`. Needs a desktop OpenGL context; video needs ffmpeg. `--progress` prints `progress N/TOTAL` on standard error and `--cancel-file PATH` stops the export when that file appears. |
-| `rigora mcp` | Starts the MCP server on standard input and output. |
+| `rigora editor [PATH]` | Opens the editor, optionally with a character. `rigora-editor` and `python -m rigora` do the same. |
+| `rigora mcp` | Serves the operations below over MCP. `rigora-mcp` does the same. |
 
-Run `rigora --help` or add `--help` after a command for its arguments.
-`python -m rigora` and `rigora-editor` start the GUI. The model operations are
-headless and do not initialize Qt or OpenGL; only `export-animation` renders.
+**Look, without changing anything**
 
-Every command writes only to the `--destination` it is given. An existing file
-is kept unless `--overwrite` is passed, and files are written atomically, so a
-failed or cancelled command leaves the previous file untouched. Results are
-JSON on standard output; diagnostics go to standard error. With `--json` a
-failure is also printed as `{"error": {"code": ..., "message": ...}}`. Inputs
-are checked against the same schema MCP publishes, and a value outside it is
-`invalid_input`. Overwriting a PNG sequence replaces its `frame_NNNNN.png` files
-and leaves anything else in that folder alone.
+| Command | What it does |
+| --- | --- |
+| `rigora puppet-inspect PATH` | Lists drawables, parameters, motions, expressions, parts and physics |
+| `rigora puppet-validate PATH` | Checks the archive, its schemas and the rig |
+| `rigora puppet-schema [--name NAME]` | Prints a JSON Schema: `puppet` (default), `motion`, `expression` or `physics` |
+| `rigora psd-preview SOURCE` | Lists a PSD's layers and what an import cannot carry over |
+| `rigora cubism-preview PATH [--against RIG]` | Previews a Cubism `.model3.json` without the SDK; `--against` compares it with a rig you would merge it into |
+
+**Create and change**
+
+Each of these writes the file you name with `--destination`.
+
+| Command | What it does | Options |
+| --- | --- | --- |
+| `rigora puppet-from-png SOURCE` | Makes a rig from a PNG | `--cell-size` (4–1024, default 64) |
+| `rigora puppet-from-psd SOURCE` | Imports a layered PSD and reports the differences | `--no-auto-rig` |
+| `rigora rig-doctor PATH` | Finds rig problems. Without `--destination` it only reports | `--fixes '["safe"]'`, or a list of finding ids |
+| `rigora update-art PATH --psd PSD` | Updates the artwork from a re-exported PSD. Without `--destination` it only plans | `--actions` and `--mapping`, as JSON objects |
+| `rigora motion-compress PATH --motion NAME` | Removes keys a motion does not need | `--tolerance`, 0–25 % of each parameter's range (default 1) |
+| `rigora bake-composition PATH --composition NAME` | Turns a composition into a motion | `--fps` (default 30) |
+
+**Render**
+
+```text
+rigora export-animation PATH --motion NAME --destination OUT
+rigora export-animation PATH --composition NAME --destination OUT --format mp4 --no-transparent
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--format` | `png_sequence` (default), `gif`, `mp4` or `webm` |
+| `--width`, `--height` | Size in pixels, 16–8192 (default 1024). Video sizes must be even. |
+| `--fps` | Frame rate, 1–240 (default 30) |
+| `--start`, `--end` | Part of the animation, in seconds |
+| `--no-transparent` | Uses an opaque background, which MP4 and WebM need |
+| `--physics-warmup` | Seconds of physics to run before the first frame (default 1) |
+| `--progress` | Prints `progress N/TOTAL` on standard error |
+| `--cancel-file PATH` | Stops the export when this file appears |
+
+Rendering needs a desktop with OpenGL, and video also needs ffmpeg, which the `gui`
+extra installs. No other command starts Qt or OpenGL.
+
+## Output and exit statuses
+
+- Results are JSON on standard output. Messages go to standard error.
+- An existing file is kept unless you add `--overwrite`.
+- Files are written in one step, so a failed or cancelled command leaves the
+  previous file as it was.
+- Overwriting a PNG sequence replaces its `frame_NNNNN.png` files and nothing else in
+  the folder.
+- With `--json`, a failure is printed as
+  `{"error": {"code": "…", "message": "…"}}`.
 
 | Exit status | Meaning | Error code |
 | --- | --- | --- |
-| 0 | Success | — |
+| 0 | Success | – |
 | 1 | The operation failed | `failed`, `invalid_input`, `not_found` |
-| 2 | Wrong command-line usage | — |
-| 3 | The destination exists; pass `--overwrite` | `output_exists` |
-| 4 | A needed capability is missing (OpenGL context, video encoder) | `capability_missing` |
+| 2 | Wrong command line | – |
+| 3 | The destination exists | `output_exists` |
+| 4 | OpenGL or a video encoder is missing | `capability_missing` |
 | 130 | Cancelled | `cancelled` |
 
 ## MCP tools
+{: #mcp-tools }
 
-`rigora-mcp` starts the same server as `rigora mcp`. Configure a client to launch
-the executable from the environment where Rigora is installed.
+Set up your MCP client to start `rigora-mcp` from the environment Rigora is installed
+in. The server talks over standard input and output and opens no network port.
 
-| Tool | Required inputs |
-| --- | --- |
-| `puppet_from_png` | `source`, `destination` |
-| `puppet_inspect` | `path` |
-| `puppet_validate` | `path` |
-| `puppet_schema` | None. Optional `name` defaults to `puppet`. |
-| `psd_preview`, `puppet_from_psd`, `cubism_preview`, `rig_doctor`, `update_art`, `motion_compress`, `bake_composition`, `export_animation` | The same inputs as the commands above, by their long option names |
-| `job_start` | `command`; optional `arguments` and `request_id` |
-| `job_status`, `job_cancel`, `job_result` | `job_id` |
+Every command above except `editor` and `mcp` is a tool, with underscores in its
+name: `puppet_inspect`, `rig_doctor`, `export_animation` and so on. Inputs have the
+names of the command's long options, plus `path` or `source`, and are checked against
+a schema the server publishes. A failed call returns `isError` and puts one of the
+error codes above in `structuredContent.error.code`.
 
-Jobs belong to the server: when its standard input closes, running exports are
-cancelled and other running jobs get ten seconds to finish.
+Long work can run as a job:
 
-The server communicates over standard input and output rather than opening a
-network listener. The CLI and MCP share their operation definitions and their
-input schemas. A failed tool call returns `isError` with
-`structuredContent.error.code` set to one of the error codes above.
+| Tool | Inputs | What it does |
+| --- | --- | --- |
+| `job_start` | `command`, and optionally `arguments` and `request_id` | Starts a command in its own process and returns a `job_id` at once |
+| `job_status` | `job_id` | Reports the state and frame progress |
+| `job_result` | `job_id` | Returns the result or the error |
+| `job_cancel` | `job_id` | Stops the job and removes partial output |
 
-Long work, such as `export_animation`, can run as a job: `job_start` returns a
-`job_id` at once and runs the command in its own process; `job_status` reports
-frame progress; `job_cancel` stops it and removes partial output; `job_result`
-returns the result or error. Starting again with the same `request_id` returns
-the existing job instead of running the command — and its writes — twice.
+Starting again with the same `request_id` returns the existing job instead of running
+the command twice. When the client closes the connection, running exports are
+cancelled and other jobs get ten seconds to finish.
 
 ## Optional features
+{: #optional-features }
 
-| Extra | Packages | Use |
+| Extra | Installs | Needed for |
 | --- | --- | --- |
-| `gui` | PySide6, PyOpenGL, imageio, imageio-ffmpeg | Editor and rendered output |
-| `webcam` | opencv-python, mediapipe | Face tracking |
-| `lipsync` | sounddevice | Microphone lip-sync |
-| `virtual-camera` | pyvirtualcam | Virtual camera output |
-| `ndi` | ndi-python | NDI output |
-| `hotkeys` | pynput | Global hotkeys |
-| `dev` | Test, lint, build, security, and GUI dependencies | Repository development |
+| `gui` | PySide6, PyOpenGL, imageio, imageio-ffmpeg | The editor and rendering |
+| `webcam` | opencv-python, mediapipe | Webcam tracking |
+| `lipsync` | sounddevice | Microphone lip-sync; music rhythm on the desktop |
+| `virtual-camera` | pyvirtualcam | Virtual camera output, with a virtual camera driver |
+| `ndi` | ndi-python, which includes the NDI library | NDI output |
+| `hotkeys` | pynput | Global hotkeys for desktop characters |
+| `dev` | Everything for tests, checks and builds | Working on Rigora |
 
-The base package requires Python 3.11+, NumPy, and Pillow. Installing an extra
-does not replace operating-system drivers, permissions, or external software
-required by a feature. Exact dependency constraints are in
+Combine them in one install, such as `".[gui,webcam,lipsync]"`. The base install needs
+Python 3.11 or newer and brings NumPy, Pillow and PySide6. Exact versions are in
 [`pyproject.toml`](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/pyproject.toml).
 
-## The `.puppet` archive
+## The `.puppet` file
 
-A `.puppet` file packages the manifest, textures, motion, expressions, and
-physics data. The
+A `.puppet` file is a zip archive of JSON and PNG: the manifest, textures, motions,
+expressions and physics. The
 [format specification](https://github.com/Jeffrey-Tool-Projects/Rigora/blob/main/rigora/puppet/FORMAT.md)
-defines the archive and its versioned fields.
+describes every field and how versions stay compatible.
 
-Published schema files are available here:
+- Schemas: [manifest]({{ '/schemas/puppet.schema.json' | relative_url }}),
+  [motion]({{ '/schemas/motion.schema.json' | relative_url }}),
+  [expression]({{ '/schemas/expression.schema.json' | relative_url }}) and
+  [physics]({{ '/schemas/physics.schema.json' | relative_url }})
+- A [reader in plain Python]({{ '/examples/read_puppet.py' | relative_url }}) that uses
+  only the standard library
 
-- [Puppet manifest schema]({{ '/schemas/puppet.schema.json' | relative_url }})
-- [Motion schema]({{ '/schemas/motion.schema.json' | relative_url }})
-- [Expression schema]({{ '/schemas/expression.schema.json' | relative_url }})
-- [Physics schema]({{ '/schemas/physics.schema.json' | relative_url }})
+## Settings and data
+{: #settings }
 
-The [standalone reader example]({{ '/examples/read_puppet.py' | relative_url }})
-shows how to inspect an archive without the GUI.
+Rigora keeps `settings.json`, downloaded models, recovery copies and packages it
+installed itself in one data directory:
 
-## Settings and packaged resources
-
-| Name | Purpose |
+| System | Data directory |
 | --- | --- |
-| `RIGORA_DATA_DIR` | Overrides the writable application-data directory. |
-| `RIGORA_SETTINGS_PATH` | Overrides the settings file path. |
-| `rigora.system.app_paths.examples_dir()` | Returns the installed example directory. |
+| Windows | `%LOCALAPPDATA%\Rigora` |
+| macOS | `~/Library/Application Support/Rigora` |
+| Linux | `$XDG_DATA_HOME/Rigora`, or `~/.local/share/Rigora` |
 
-By default, writable data uses `%LOCALAPPDATA%/Rigora` on Windows,
-`~/Library/Application Support/Rigora` on macOS, and
-`$XDG_DATA_HOME/Rigora` or `~/.local/share/Rigora` on Linux.
-Packaged examples are separate from writable settings and cached models.
+| Variable | Changes |
+| --- | --- |
+| `RIGORA_DATA_DIR` | The data directory |
+| `RIGORA_SETTINGS_PATH` | Only the settings file |
+| `CUBISM_CORE_DLL` | Where to find the Cubism Core library you installed |
+
+Nothing is written into the installed package. In Python,
+`rigora.system.app_paths.examples_dir()` returns the bundled examples.
