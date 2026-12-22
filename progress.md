@@ -36,8 +36,8 @@
 - [ ] `scripts/` 有 8 個驗收函式超過 80 行（`verify_gui.py` 的 `verify`、`verify_installed.py` 的 `main`，以及
   動畫、素材、編輯器工作階段、即時輸入、桌寵、綁定六個流程）。拆分後須重跑隱藏原生 GUI 驗收。套件本身已由
   `tests/test_code_size_limits.py` 檢查，`scripts/` 拆完後把它加入同一個測試。
-- [ ] VTS API 的 `ParameterCreationRequest` 會直接修改文件並重新載入畫布，不經過編輯器的交易與 Undo。
-  先決定外部程式建立的參數是否該存進角色檔，再決定要改走交易或只放在執行期。
+- [ ] 待決定：外部程式以 VTS API 的 `ParameterCreationRequest` 建立的參數，目前會存進角色檔（可以復原，
+  也不影響當下的姿勢與表情）。若不該存進角色檔，需改為只放在執行期。
 - [ ] 本機 LLM 對話、音樂節奏、點擊音效與閒置小遊戲在獨立版 Rigora 沒有開關，只能由宿主程式開啟或手動修改
   `settings.json`（目前寫在 `docs/desktop-companions.md`）。在桌寵分頁補上開關與五語字串後，刪除該頁的手動設定說明。
 

@@ -47,6 +47,20 @@ class PuppetCanvasParametersMixin:
         self.parameters_changed.emit()
         self.update()
 
+    def adopt_new_parameters(self, label: str = "Add parameter") -> None:
+        """Take up parameters that were added to the bound document.
+
+        Unlike :meth:`load_document` this keeps the pose, the expressions, the view and
+        who controls each input, so it is safe while a character is live. *label* names
+        the edit for the document's history.
+        """
+        if self._document is None:
+            return
+        for param_id, value in default_parameter_values(self._document).items():
+            self._parameter_values.setdefault(param_id, value)
+        self.parameters_changed.emit()
+        self.edit_finished.emit(label)
+
     def document(self) -> PuppetDocument | None:
         return self._document
 

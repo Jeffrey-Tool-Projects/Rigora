@@ -78,6 +78,9 @@ release.
 
 ### Fixed
 
+- A program that created a parameter through the VTS API reset the pose, the
+  expressions, the zoom and who controlled each input, so a live character
+  jumped back to rest. Only the new parameter is added now.
 - Microphone lip-sync failed on every audio block delivered as
   frames × channels, and with smoothing on (the default) the mouth stayed at
   the first value it received.
