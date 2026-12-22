@@ -54,7 +54,7 @@ def run_offline(document, seconds: float = 1.0) -> dict:
         def input_arbiter(self):
             return self.arbiter
 
-        def submit_input(self, source, values, force=False):
+        def submit_input(self, source, values, **_canvas_options):
             accepted = self.arbiter.submit(source, values)
             self.values.update(accepted)
             return accepted

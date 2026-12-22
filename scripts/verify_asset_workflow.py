@@ -64,101 +64,128 @@ def _digest(pixels: np.ndarray) -> str:
     return hashlib.sha256(pixels.tobytes()).hexdigest()
 
 
-def check_asset_workflow(window, root: Path) -> dict:
-    from PySide6.QtWidgets import QFileDialog, QMessageBox, QTableWidget
-    from rigora.puppet import workspace_assets, workspace_import
-    from rigora.puppet.asset_update import find_missing_textures
-    from rigora.puppet.document_io import save_puppet
+def _require(value, message: str) -> None:
+    if not value:
+        raise RuntimeError(message)
 
-    def require(value, message):
-        if not value:
-            raise RuntimeError(message)
 
-    fx = _fixtures()
-    editor = window.editor
-    canvas = editor.canvas()
-    session = editor.session
-    v1, v2 = root / "art-v1.psd", root / "art-v2.psd"
-    _write_psd(fx, v1, (180, 120, 90), with_eye=False)
-    _write_psd(fx, v2, (30, 160, 60), with_eye=True)
-    report: dict = {}
+def _discarding():
+    """Answer the unsaved-changes question with "Discard"."""
+    from PySide6.QtWidgets import QMessageBox
+    return patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard)
 
+
+def _check_preview_import(editor, psd: Path) -> dict:
+    """Import a layered PSD through the preview dialog, which is accepted in code."""
+    from PySide6.QtWidgets import QTableWidget
+    from rigora.puppet import workspace_import
     seen: list = []
 
-    def accept_preview(dialog):
+    def accept(_editor, dialog):
         table = dialog.findChild(QTableWidget, "import_layers")
         seen.append([table.item(r, 1).text() for r in range(table.rowCount())])
         dialog.deleteLater()
         return True
 
-    with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard), \
+    canvas = editor.canvas()
+    with _discarding(), \
             patch.object(workspace_import.QFileDialog, "getOpenFileName",
-                         return_value=(str(v1), "")), \
-            patch.object(type(editor), "_exec_preview_dialog",
-                         lambda self, dialog: accept_preview(dialog)):
-        editor._import_psd_via_dialog()
-    require(seen == [["hat", "arm", "body"]], f"Preview did not list the layers: {seen}")
-    document = canvas.document()
-    require([d.id for d in document.drawables] == ["body", "arm", "hat"], "PSD import failed")
+                         return_value=(str(psd), "")), \
+            patch.object(type(editor), "_exec_preview_dialog", accept):
+        editor._import_psd_via_dialog()   # noqa: SLF001
+    _require(seen == [["hat", "arm", "body"]], f"Preview did not list the layers: {seen}")
+    _require([d.id for d in canvas.document().drawables] == ["body", "arm", "hat"],
+             "PSD import failed")
     codes = {d.code for d in editor.last_import_preview.differences}
-    require("layer_mask_ignored" in codes, "Mask loss was not reported")
+    _require("layer_mask_ignored" in codes, "Mask loss was not reported")
     imported = _pixels(canvas)
-    require(np.count_nonzero(imported[..., 3]) > 1000, "Imported rig did not render")
-    report["psd_preview_import"] = {"layers_listed": seen[0], "differences": sorted(codes),
-                                    "frame_sha256": _digest(imported)}
+    _require(np.count_nonzero(imported[..., 3]) > 1000, "Imported rig did not render")
+    return {"layers_listed": seen[0], "differences": sorted(codes),
+            "frame_sha256": _digest(imported)}
 
+
+def _rig_the_arm(editor, path: Path) -> None:
+    """Give one part bone weights, which a later art update must keep, and save."""
+    session = editor.session
     with session.transaction("Rig the arm"):
         arm = session.document.drawable("arm")
         arm.bone_weights = {"shoulder": [1.0] * len(arm.vertices)}
-    canvas.load_document(session.document)
-    rigged_path = root / "art-rigged.puppet"
-    require(editor.save_puppet(rigged_path), "Rigged save failed")
-    before = _pixels(canvas)
+    editor.canvas().load_document(session.document)
+    _require(editor.save_puppet(path), "Rigged save failed")
 
-    def accept_update(dialog):
+
+def _check_art_update(editor, psd: Path) -> dict:
+    """Update the art from a re-exported PSD; Undo and Redo restore the exact pixels."""
+    from rigora.puppet import workspace_assets
+
+    def accept(_editor, dialog):
         dialog.set_action("+eye", "add")
         dialog.deleteLater()
         return True
 
+    canvas, session = editor.canvas(), editor.session
+    before = _digest(_pixels(canvas))
     with patch.object(workspace_assets.QFileDialog, "getOpenFileName",
-                      return_value=(str(v2), "")), \
-            patch.object(type(editor), "_run_asset_dialog",
-                         lambda self, dialog: accept_update(dialog)):
-        editor._update_art_via_dialog()
+                      return_value=(str(psd), "")), \
+            patch.object(type(editor), "_run_asset_dialog", accept):
+        editor._update_art_via_dialog()   # noqa: SLF001
     updated = canvas.document()
-    require(updated.drawable("arm").bone_weights == {"shoulder": [1.0] * 4},
-            "Art update lost bone weights")
-    require(updated.drawable("eye") is not None, "New layer was not added")
-    after = _pixels(canvas)
-    require(_digest(after) != _digest(before), "Art update did not change the frame")
-    require(session.dirty and session.can_undo, "Art update was not one undoable edit")
+    _require(updated.drawable("arm").bone_weights == {"shoulder": [1.0] * 4},
+             "Art update lost bone weights")
+    _require(updated.drawable("eye") is not None, "New layer was not added")
+    after = _digest(_pixels(canvas))
+    _require(after != before, "Art update did not change the frame")
+    _require(session.dirty and session.can_undo, "Art update was not one undoable edit")
     editor.undo()
-    require(_digest(_pixels(canvas)) == _digest(before), "Undo did not restore the pixels")
+    _require(_digest(_pixels(canvas)) == before, "Undo did not restore the pixels")
     editor.redo()
-    require(_digest(_pixels(canvas)) == _digest(after), "Redo did not restore the update")
-    report["art_update"] = {"frame_before": _digest(before), "frame_after": _digest(after),
-                            "undo_exact": True, "weights_kept": True}
+    _require(_digest(_pixels(canvas)) == after, "Redo did not restore the update")
+    return {"frame_before": before, "frame_after": after, "undo_exact": True,
+            "weights_kept": True}
 
-    broken = session.document
-    missing_path = root / "art-missing.puppet"
-    texture = broken.drawable("hat").texture
-    kept = broken.textures.pop(texture)
-    save_puppet(broken, missing_path)
-    broken.textures[texture] = kept
-    with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
-        require(editor.open_puppet(missing_path), "Document with a missing texture did not open")
-    require("missing" in editor._status_label.text(), "Missing texture was not announced")
+
+def _check_relink(editor, root: Path, expected_frame: str) -> dict:
+    """Open a file whose texture is missing and find the image in another folder."""
+    from rigora.puppet.asset_update import find_missing_textures
+    from rigora.puppet.document_io import save_puppet
+    canvas, document = editor.canvas(), editor.session.document
+    texture = document.drawable("hat").texture
+    kept = document.textures.pop(texture)
+    path = root / "art-missing.puppet"
+    save_puppet(document, path)
+    document.textures[texture] = kept
+    with _discarding():
+        _require(editor.open_puppet(path), "Document with a missing texture did not open")
+    _require("missing" in editor._status_label.text(),   # noqa: SLF001
+             "Missing texture was not announced")
     folder = root / "relink"
     folder.mkdir(exist_ok=True)
     (folder / Path(texture).name).write_bytes(kept)
-    with patch.object(type(editor), "_run_asset_dialog",
-                      lambda self, dialog: (dialog.search(folder), dialog.deleteLater(), True)[2]):
-        editor._relink_textures_via_dialog()
-    require(find_missing_textures(canvas.document()) == [], "Relink left a texture missing")
-    relinked = _pixels(canvas)
-    require(_digest(relinked) == _digest(after), "Relinked texture renders differently")
-    report["relink"] = {"texture": texture, "frame_matches_original": True}
-    with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")), \
-            patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
-        editor.open_puppet(rigged_path)
+
+    def search(_editor, dialog):
+        dialog.search(folder)
+        dialog.deleteLater()
+        return True
+
+    with patch.object(type(editor), "_run_asset_dialog", search):
+        editor._relink_textures_via_dialog()   # noqa: SLF001
+    _require(find_missing_textures(canvas.document()) == [], "Relink left a texture missing")
+    _require(_digest(_pixels(canvas)) == expected_frame, "Relinked texture renders differently")
+    return {"texture": texture, "frame_matches_original": True}
+
+
+def check_asset_workflow(window, root: Path) -> dict:
+    from PySide6.QtWidgets import QFileDialog
+    fx = _fixtures()
+    editor = window.editor
+    first, second, rigged = (root / name for name in ("art-v1.psd", "art-v2.psd",
+                                                      "art-rigged.puppet"))
+    _write_psd(fx, first, (180, 120, 90), with_eye=False)
+    _write_psd(fx, second, (30, 160, 60), with_eye=True)
+    report = {"psd_preview_import": _check_preview_import(editor, first)}
+    _rig_the_arm(editor, rigged)
+    report["art_update"] = _check_art_update(editor, second)
+    report["relink"] = _check_relink(editor, root, report["art_update"]["frame_after"])
+    with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")), _discarding():
+        editor.open_puppet(rigged)
     return report

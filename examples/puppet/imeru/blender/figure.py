@@ -79,7 +79,7 @@ def show(collections: dict, layer: str) -> None:
     casters = CASTERS.get(layer, ())
     # Changing visibility rebuilds the cache behind all_objects, so list the objects first.
     objects = [(name, obj) for name, collection in collections.items()
-               for obj in list(collection.all_objects)]
+               for obj in collection.all_objects]
     for name, obj in objects:
         obj.hide_render = name != layer and name not in casters
         obj.visible_camera = name == layer
@@ -156,6 +156,16 @@ class Lattice:
         return out.reshape(*self.shape, -1)
 
 
+def _face_piece(base: Base, layer: str, part: str) -> tuple[np.ndarray, list, np.ndarray]:
+    """The points and faces of a face layer, and which vertices of *part* they are."""
+    points, faces = base.verts(part), base.raw[f"{part}/faces"]
+    if layer[-2:] not in ("_r", "_l"):
+        return points, faces.tolist(), np.arange(len(points))
+    own = (points[:, 0] - W / 2) * (1 if layer.endswith("_l") else -1) > 0
+    used, inverse = np.unique(faces[own[faces].all(axis=1)], return_inverse=True)
+    return points[used], inverse.reshape(-1, 3).tolist(), used
+
+
 def export_maps(base: Base, collections: dict, path: Path) -> None:
     """Write what the 2D rig needs to move the parts the way the model would."""
     out: dict[str, np.ndarray] = {}
@@ -165,14 +175,8 @@ def export_maps(base: Base, collections: dict, path: Path) -> None:
         out[f"{layer}/box"] = lattice.box
         out[f"{layer}/depth"] = lattice.read(points[:, 2:3])[..., 0].astype(np.float16)
     for layer, part in FACE_PARTS.items():
-        points, faces = base.verts(part), base.raw[f"{part}/faces"]
-        if layer[-2:] in ("_r", "_l"):
-            own = (points[:, 0] - W / 2) * (1 if layer.endswith("_l") else -1) > 0
-            used, inverse = np.unique(faces[own[faces].all(axis=1)], return_inverse=True)
-            points, faces = points[used], inverse.reshape(-1, 3)
-        else:
-            used = np.arange(len(points))
-        lattice = Lattice(points, faces.tolist(), KEY_STEP)
+        points, faces, used = _face_piece(base, layer, part)
+        lattice = Lattice(points, faces, KEY_STEP)
         out[f"{layer}/key_box"] = lattice.box
         for name in KEYS:
             delta = base.key(part, name)

@@ -276,7 +276,8 @@ def measure_io(scene: Scene, repeat: int, workdir: Path) -> dict:
         open_samples.append(time.perf_counter() - start)
     gc.collect()
     after = rss_bytes()
-    roundtrip = [scene_scale(Scene(scene.name, loaded, ""))[k] == scene_scale(scene)[k]
+    before_scale, after_scale = scene_scale(scene), scene_scale(Scene(scene.name, loaded, ""))
+    roundtrip = [after_scale[k] == before_scale[k]
                  for k in ("drawables", "vertices", "parameters", "physics_rigs")]
     return {"save": _stats(save), "open": _stats(open_samples),
             "archive_bytes": sum(p.stat().st_size for p in paths),

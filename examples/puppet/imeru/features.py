@@ -99,7 +99,7 @@ def _iris(side: str):
 
 
 def _highlights(side: str):
-    cx, cy, rx, ry = IRIS_L
+    cx, cy, *_radii = IRIS_L
     cx = _mx(cx, side)
     s = 1 if side == "l" else -1
     layer = new_layer()

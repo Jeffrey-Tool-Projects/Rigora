@@ -1,4 +1,4 @@
-"""Size limits of the package that ruff cannot express: length and positional parameters."""
+"""Size limits of the package and its scripts that ruff cannot express: length and positional parameters."""
 from __future__ import annotations
 
 import ast
@@ -12,7 +12,8 @@ MAX_POSITIONAL = 7
 
 
 def _functions():
-    for path in sorted((ROOT / "rigora").rglob("*.py")):
+    for path in sorted(path for name in ("rigora", "scripts")
+                       for path in (ROOT / name).rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):

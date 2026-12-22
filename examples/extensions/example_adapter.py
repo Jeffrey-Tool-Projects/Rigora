@@ -21,7 +21,10 @@ class ExampleAdapter:
 
     def __init__(self) -> None:
         self._host_api = None
-        self.loaded = False
+
+    @property
+    def loaded(self) -> bool:
+        return self._host_api is not None
 
     def load(self, host_api) -> dict:
         host_api.require(*REQUIRES["api"])
@@ -29,7 +32,6 @@ class ExampleAdapter:
         if missing:
             raise RuntimeError(f"Rigora lacks capabilities: {', '.join(sorted(missing))}")
         self._host_api = host_api
-        self.loaded = True
         return {"name": "example-validate-on-save", "requires": REQUIRES}
 
     def save_checked(self, document, path) -> list[dict]:
@@ -42,4 +44,3 @@ class ExampleAdapter:
 
     def unload(self) -> None:
         self._host_api = None
-        self.loaded = False

@@ -67,6 +67,20 @@ def _load(paths: list[Path]) -> list[dict]:
     return [json.loads(Path(p).read_text(encoding="utf-8")) for p in paths]
 
 
+def _budget_cell(row: dict | None) -> str:
+    if row is None:
+        return "—"
+    return f"{row['budget']:g} {'✓' if row['pass'] else '✗'}"
+
+
+def _table_row(scene: str, name: str, value: dict, base: dict | None, budget: dict | None) -> str:
+    change = f"{value['median'] / base['median']:.2f}×" if base else "—"
+    base_text = f"{base['median']:.2f}" if base else "—"
+    return (f"| {scene} | {name} | {value['median']:.2f} | "
+            f"{value['min']:.2f}–{value['max']:.2f} | {base_text} | {change} | "
+            f"{_budget_cell(budget)} |")
+
+
 def markdown(summary: dict, baseline: dict | None, budget_rows: list[dict],
              environments: list[dict]) -> str:
     power = {json.dumps(env.get("power"), sort_keys=True) for env in environments}
@@ -79,13 +93,7 @@ def markdown(summary: dict, baseline: dict | None, budget_rows: list[dict],
     for scene, items in summary.items():
         for name, value in items.items():
             base = (baseline or {}).get(scene, {}).get(name)
-            change = f"{value['median'] / base['median']:.2f}×" if base else "—"
-            row = budgets.get((scene, name))
-            budget = "—" if row is None else f"{row['budget']:g} {'✓' if row['pass'] else '✗'}"
-            base_text = f"{base['median']:.2f}" if base else "—"
-            lines.append(f"| {scene} | {name} | {value['median']:.2f} | "
-                         f"{value['min']:.2f}–{value['max']:.2f} | {base_text} | {change} | "
-                         f"{budget} |")
+            lines.append(_table_row(scene, name, value, base, budgets.get((scene, name))))
     return "\n".join(lines) + "\n"
 
 
