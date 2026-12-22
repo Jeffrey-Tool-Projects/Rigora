@@ -43,6 +43,21 @@ After changing an example or a command, also run
 `.venv\Scripts\python.exe examples/run_examples.py`, with `--render` to include the
 GPU export.
 
+## Change a dependency
+
+The test job installs exactly the versions and hashes in
+`packaging/requirements-ci.txt`. After changing a dependency in `pyproject.toml`,
+refresh `uv.lock` and write that file again with [uv](https://docs.astral.sh/uv/):
+
+```powershell
+uv lock
+uv export --locked --extra dev --no-emit-project --no-annotate --no-header -o packaging/requirements-ci.txt
+```
+
+`uv lock --upgrade` moves every dependency to its newest version. The wheel check
+(`scripts/verify_wheel.py`) always installs the newest versions, so it shows when one
+of them breaks Rigora.
+
 ## Measure performance
 
 ```powershell
