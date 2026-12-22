@@ -26,7 +26,7 @@ parameters, so what you rig once works everywhere.
 | You have | Choose | You get |
 | --- | --- | --- |
 | One transparent PNG | **File > Import PNG…** | One textured mesh and the standard parameters, ready for you to rig |
-| A layered PSD | **File > Import PSD…** | One part per layer, with eyes, mouth, head and hair rigged from the layer names |
+| A layered PSD | **File > Import PSD…** | One drawable per layer, with eyes, mouth, head and hair rigged from the layer names |
 | A Cubism model | **File > Import Cubism…** | A converted rig with its motions, expressions and physics |
 
 PSD and Cubism imports first show a preview of every layer or file and everything

@@ -100,7 +100,7 @@ the schema gains a breaking change. v1 is frozen by this document.
 | `hit_areas` | array | no | Clickable regions (see *Hit area* below) |
 | `parameter_blends` | array | no | Keyforms over several parameters at once (see *Parameter blend* below) |
 | `parts` | array | no | Visibility / opacity tree over drawables (see *Part* below) |
-| `display_names` | object | no | Parameter or part id → friendly label. A Cubism `.cdi3.json` import fills it; it is stored and written back, and the Puppet tab's docks show the raw ids |
+| `display_names` | object | no | Parameter or part id → friendly label. A Cubism `.cdi3.json` import fills it; it is stored and written back, and the editor's docks show the raw ids |
 | `compositions` | array | no | Multi-track arrangements of motions (see *Composition* below). Writers omit the key when there are none |
 
 ## Drawable
@@ -451,7 +451,7 @@ highest `draw_order` wins.
 | `tracks` | array | yes | One per animated parameter |
 | `tracks[].param_id` | string | yes | Parameter the track drives |
 | `tracks[].segments` | array | yes | Curve segments (see below) |
-| `fade_in_duration` | float | no | Seconds to ease from the previous motion's values when this motion replaces it; `0` (default) uses the player's default (0.5 s in the Puppet tab) |
+| `fade_in_duration` | float | no | Seconds to ease from the previous motion's values when this motion replaces it; `0` (default) uses the player's default (0.5 s in the editor) |
 | `fade_out_duration` | float | no | Seconds to ease this motion's parameters back to their defaults on **Stop**; `0` (default) uses the player's default |
 | `sound_path` | string | no | Absolute path to a WAV that plays once when playback starts; the file stays outside the zip |
 | `group` | string | no | Motion group (`Idle`, `TapHead`, …) used by *Idle motions* and hit areas |

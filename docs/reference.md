@@ -114,7 +114,7 @@ cancelled and other jobs get ten seconds to finish.
 | `webcam` | opencv-python, mediapipe | Webcam tracking |
 | `lipsync` | sounddevice | Microphone lip-sync; music rhythm on the desktop |
 | `virtual-camera` | pyvirtualcam | Virtual camera output, with a virtual camera driver |
-| `ndi` | ndi-python | NDI output, with the NDI runtime |
+| `ndi` | ndi-python, which includes the NDI library | NDI output |
 | `hotkeys` | pynput | Global hotkeys for desktop characters |
 | `dev` | Everything for tests, checks and builds | Working on Rigora |
 
