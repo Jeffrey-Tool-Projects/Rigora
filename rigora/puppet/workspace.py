@@ -134,6 +134,7 @@ class PuppetWorkspace(
         # we ease across 0.5s rather than snap. Per-motion fade fields
         # (e.g. from a Cubism .motion3.json import) override this.
         self._motion_dock.player().set_default_fade(0.5, 0.5)
+        self._motion_dock.motion_edited.connect(lambda: self._commit_edit("Edit motion"))
         self.addDockWidget(
             Qt.DockWidgetArea.BottomDockWidgetArea, self._motion_dock,
         )
@@ -161,6 +162,7 @@ class PuppetWorkspace(
         self._webcam.state_changed.connect(self._on_webcam_state_changed)
         self._motion_recorder = MotionRecorder(self._canvas, self)
         self._motion_recorder.finished.connect(self._on_motion_recorded)
+        self._motion_recorder.recording_changed.connect(self._show_motion_recording)
         self._canvas.hit_area_triggered.connect(self._on_hit_area_triggered)
         self._init_live_io()
 

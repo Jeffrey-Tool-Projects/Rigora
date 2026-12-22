@@ -27,6 +27,7 @@ from rigora.puppet.offline_export import (
     FrameSource,
     encoder_capabilities,
     frame_times,
+    output_path,
     resolve_destination,
     validate_settings,
 )
@@ -161,6 +162,52 @@ def test_gif_export_has_the_planned_frame_count(tmp_path):
         assert gif.n_frames == 12
 
 
+@pytest.mark.skipif(not encoder_capabilities()["gif"]["available"], reason="imageio missing")
+def test_gif_plays_at_the_chosen_speed(tmp_path):
+    queue = ExportQueue(fake_render)
+    job = queue.add(ExportJob(FrameSource(doc(), motion="swing"), settings(fps=12, format="gif"),
+                              tmp_path / "loop"))
+    queue.run_all()
+    with Image.open(job.output) as gif:
+        delays = []
+        for index in range(gif.n_frames):
+            gif.seek(index)
+            delays.append(gif.info["duration"])
+    assert set(delays) == {80, 90} and sum(delays) == 1000
+
+
+def test_overwriting_a_sequence_keeps_other_files(tmp_path):
+    folder = tmp_path / "out"
+    (folder / "sub").mkdir(parents=True)
+    for name in ("holiday.jpg", "sub/notes.txt", "frame_00000.png", "frame_00099.png"):
+        (folder / name).write_text("mine", encoding="utf-8")
+    queue = ExportQueue(fake_render)
+    job = queue.add(ExportJob(FrameSource(doc(), motion="swing"),
+                              settings(fps=5, conflict="overwrite"), folder))
+    queue.run_all()
+    assert job.state == DONE
+    assert sorted(p.name for p in folder.iterdir()) == [
+        *(f"frame_{i:05d}.png" for i in range(5)), "holiday.jpg", "sub"]
+    assert (folder / "sub" / "notes.txt").read_text(encoding="utf-8") == "mine"
+    assert not list(tmp_path.glob(".rigora-*"))
+
+
+def test_a_destination_of_the_wrong_kind_fails_before_rendering(tmp_path):
+    (tmp_path / "file").write_text("mine", encoding="utf-8")
+    (tmp_path / "folder.gif").mkdir()
+
+    def never(values):
+        raise AssertionError("rendered")
+
+    queue = ExportQueue(never)
+    for name, kind in (("file", "png_sequence"), ("folder.gif", "gif")):
+        queue.add(ExportJob(FrameSource(doc(), motion="swing"),
+                            settings(fps=5, conflict="overwrite", format=kind), tmp_path / name))
+    queue.run_all()
+    assert [j.state for j in queue.jobs] == [FAILED, FAILED]
+    assert (tmp_path / "file").read_text(encoding="utf-8") == "mine"
+
+
 def test_shutdown_discards_the_running_job(tmp_path):
     closed = []
 
@@ -180,3 +227,71 @@ def test_shutdown_discards_the_running_job(tmp_path):
     queue.shutdown()
     assert (job.state, waiting.state) == (CANCELLED, CANCELLED)
     assert closed == [True] and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("name,kind,expected", [
+    ("walk", "gif", "walk.gif"), ("walk v1.2", "gif", "walk v1.2.gif"),
+    ("walk.GIF", "gif", "walk.GIF"), ("walk.mp4", "webm", "walk.webm"),
+    ("walk v1.2", "png_sequence", "walk v1.2")])
+def test_output_names_always_carry_the_format(tmp_path, name, kind, expected):
+    assert output_path(tmp_path / name, kind) == tmp_path / expected
+
+
+def _tone(path, seconds: float) -> str:
+    import wave
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(8000)
+        out.writeframes(b"\x00\x10" * int(8000 * seconds))
+    return str(path)
+
+
+@pytest.mark.skipif(not encoder_capabilities()["mp4"]["available"], reason="ffmpeg missing")
+@pytest.mark.parametrize("kind,sound_seconds", [("webm", None), ("webm", 0.3), ("mp4", 0.3),
+                                                ("mp4", 0.95), ("mp4", 2.0)])
+def test_video_has_every_frame_whatever_the_sound_length(tmp_path, kind, sound_seconds):
+    import imageio.v2 as imageio
+    document = doc()
+    if sound_seconds is not None:
+        document.motions[0].sound_path = _tone(tmp_path / "tone.wav", sound_seconds)
+    queue = ExportQueue(lambda values: np.repeat(np.repeat(fake_render(values), 4, 0), 4, 1))
+    job = queue.add(ExportJob(FrameSource(document, motion="swing"), ExportSettings(
+        width=64, height=64, fps=30, format=kind, background=(1, 1, 1, 1)), tmp_path / "clip"))
+    queue.run_all()
+    assert job.state == DONE, job.error
+    with imageio.get_reader(str(job.output)) as reader:
+        assert sum(1 for _ in reader) == 30
+
+
+def test_an_unexpected_error_is_a_failure_not_a_finished_export(tmp_path):
+    def explode(_):
+        raise KeyError("driver")
+
+    for queue in (ExportQueue(explode), ExportQueue(render_factory=explode)):
+        job = queue.add(ExportJob(FrameSource(doc(), motion="swing"), settings(fps=5),
+                                  tmp_path / "x"))
+        queue.run_all()
+        assert job.state == FAILED and "driver" in job.error and not queue.busy()
+
+
+@pytest.mark.parametrize("fps", [24, 30, 50, 60, 100, 144, 240])
+def test_physics_runs_in_real_time_at_every_frame_rate(fps):
+    source = FrameSource(doc(), motion="swing")
+    steps = []
+    real = source.physics.step
+    source.physics.step = lambda dt, values: steps.append(dt) or real(dt, values)
+    times = frame_times(settings(fps=fps), 1.0)
+    for t in times:
+        source.values(t, 0.0)
+    assert sum(steps) == pytest.approx(times[-1], abs=1 / 120)
+
+
+def test_retry_wakes_whatever_drives_the_queue(tmp_path):
+    woken = []
+    queue = ExportQueue(fake_render, on_added=lambda: woken.append(1))
+    job = queue.add(ExportJob(FrameSource(doc(), motion="swing"), settings(fps=5),
+                              tmp_path / "x"))
+    queue.cancel(job.id)
+    queue.retry(job.id)
+    assert len(woken) == 2

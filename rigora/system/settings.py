@@ -92,9 +92,12 @@ def configure(path: str | Path | None = None, *, autosave: bool = True) -> None:
     """Load settings once per application startup; tests may select an isolated path."""
     global _path, _autosave, _unreadable, _loaded_keys
     with _lock:
+        target = Path(path) if path is not None else user_settings_path()
+        if _timer is not None and target == _path:
+            _save_generation(_generation)       # reading the file now would undo that change
         cancel_pending_save()
         _autosave = False
-        _path = Path(path) if path is not None else user_settings_path()
+        _path = target
         _unreadable = None
         values: dict[str, Any] = {}
         try:

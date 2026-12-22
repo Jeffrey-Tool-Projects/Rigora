@@ -30,7 +30,8 @@ class Player:
         self.names = []
 
     def set_motion(self, motion):
-        self.names.append(motion.name)
+        if motion is not None:
+            self.names.append(motion.name)
         self.canvas.color = 'red' if len(self.names) == 1 else 'blue'
 
     def seek(self, _time):

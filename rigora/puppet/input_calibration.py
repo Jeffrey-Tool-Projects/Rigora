@@ -135,6 +135,11 @@ class Calibrator:
         self._last_time = self._last_seen = self._lost_since = None
         self._lost_from = None
 
+    @property
+    def settled(self) -> bool:
+        """Whether :meth:`lost` has nothing left to ease back to neutral."""
+        return self._last_seen is None or not self._last
+
     def _limits(self, param: str) -> tuple[float, float, float]:
         return self.ranges.get(param, (-math.inf, math.inf, 0.0))
 
@@ -177,7 +182,7 @@ class Calibrator:
     def lost(self, now: float) -> dict[str, float]:
         """Values to write while tracking is missing: nothing until ``lost_after``
         has passed, then an ease to the neutral pose; ``{}`` once settled."""
-        if self._last_seen is None or not self._last:
+        if self.settled:
             return {}
         if now - self._last_seen < self.profile.lost_after:
             return {}
@@ -200,6 +205,7 @@ class Calibrator:
     def apply_mic(self, viseme: dict[str, float], now: float) -> dict[str, float]:
         """Gain, noise gate and smoothing for lip-sync values in 0..1."""
         dt = 0.0 if self._last_time is None else now - self._last_time
+        self._last_time = now
         out = {}
         for param, value in viseme.items():
             level = float(value) * self.profile.mic_gain

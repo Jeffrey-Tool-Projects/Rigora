@@ -7,7 +7,6 @@ section-divider records.
 """
 from __future__ import annotations
 
-import contextlib
 from dataclasses import dataclass, field
 
 from rigora.psd.model import LAYER_BLEND_MODES, PsdEmptyRecord
@@ -71,7 +70,11 @@ layers would need more than this instead of exhausting memory part-way."""
 def _check_decoded_size(records: list[dict], h: int, w: int) -> None:
     pixel_layers = sum(1 for r in records if r["bounds"][2] > r["bounds"][0]
                        and r["bounds"][3] > r["bounds"][1] and r.get("section_type") in (None, 0))
-    needed = pixel_layers * h * w * 4
+    # A layer is decoded at its own size before it is cropped to the canvas, so the
+    # largest one counts too: a tiny file can declare an enormous layer.
+    largest = max((max(0, r["bounds"][2] - r["bounds"][0]) * max(0, r["bounds"][3] - r["bounds"][1])
+                   for r in records), default=0)
+    needed = (pixel_layers * h * w + largest) * 4
     if needed > MAX_DECODED_BYTES:
         raise ValueError(
             f"PSD needs {needed / 1024 ** 3:.1f} GiB to decode {pixel_layers} layers at "
@@ -124,6 +127,8 @@ def _consume_record(
             name=record["name"],
             visible=not bool(record["flags"] & _LAYER_FLAG_HIDDEN),
             info_keys=tuple(record.get("info_keys", ())),
+            clipping=bool(record.get("clipping", 0)),
+            layers_below=len(layers),
         )
         state.empty_records.append(layer)
     if state.frames:
@@ -151,22 +156,21 @@ def _consume_group_header(
     _read_layer_channel_data(cursor, record, h, w)
     frame = state.frames.pop() if state.frames else _GroupFrame()
     source_name = record["name"]
+    if not source_name.strip():
+        source_name = "Group"       # a blank name must not lose the group's visibility
     key = _unique_group_key(source_name, groups)
     blend_key = record["blend_key"]
     blend_mode = _PSD_TO_BLEND_MODE.get(blend_key, "normal")
     grp_blend = blend_mode if blend_mode in LAYER_BLEND_MODES else "normal"
-    # Skip a corrupt group (bad name / opacity) rather than fail
-    # the whole load.
-    with contextlib.suppress(ValueError):
-        groups[key] = LayerGroup(
-            name=key,
-            visible=not bool(record["flags"] & _LAYER_FLAG_HIDDEN),
-            opacity=record["opacity"] / 255.0,
-            blend_mode=grp_blend if grp_blend != "normal" else "pass_through",
-            expanded=record["section_type"] == _SECTION_OPEN_GROUP,
-            source_name=source_name if key != source_name else None,
-            source_blend_key=blend_key.decode("latin-1"),
-        )
+    groups[key] = LayerGroup(
+        name=key,
+        visible=not bool(record["flags"] & _LAYER_FLAG_HIDDEN),
+        opacity=record["opacity"] / 255.0,
+        blend_mode=grp_blend if grp_blend != "normal" else "pass_through",
+        expanded=record["section_type"] == _SECTION_OPEN_GROUP,
+        source_name=source_name if key != source_name else None,
+        source_blend_key=blend_key.decode("latin-1"),
+    )
     for member in frame.layers:
         if member.group is None:
             member.group = key

@@ -79,6 +79,24 @@ _MODIFIER_CANONICAL: dict[str, str] = {
 }
 
 
+# Qt's portable key names (what QKeySequenceEdit gives) that pynput spells differently.
+_QT_KEY_NAMES: dict[str, str] = {
+    "return": "enter", "escape": "esc", "del": "delete", "ins": "insert",
+    "pgup": "page_up", "pgdown": "page_down", "capslock": "caps_lock",
+    "numlock": "num_lock", "scrolllock": "scroll_lock", "print": "print_screen",
+    "volume up": "media_volume_up", "volume down": "media_volume_down",
+    "volume mute": "media_volume_mute", "media next": "media_next",
+    "media previous": "media_previous", "media play": "media_play_pause",
+    "toggle media play/pause": "media_play_pause",
+}
+_NAMED_KEYS: frozenset[str] = frozenset({
+    "space", "tab", "backspace", "home", "end", "up", "down", "left", "right",
+    "pause", "menu", *_QT_KEY_NAMES.values(), *(f"f{n}" for n in range(1, 21)),
+})
+"""The keys pynput knows by name. One unknown name makes it refuse the whole
+set of bindings, so others are rejected here."""
+
+
 def _normalise_token(token: str) -> str:
     """Lower-case, strip whitespace, collapse modifier aliases."""
     lowered = token.strip().lower()
@@ -92,14 +110,18 @@ def to_pynput_spec(user_spec: str) -> str:
     Tokens are split on ``+``, trimmed, lower-cased, and modifier
     aliases collapsed (``Control`` → ``ctrl``, ``Win`` → ``cmd``).
     Modifier tokens are wrapped in angle brackets; the trailing key
-    is passed through verbatim (pynput accepts single chars and
-    its own ``<f1>`` / ``<space>`` / etc. names).
+    is a single character or a named key, given by Qt's or pynput's
+    name (``PgUp`` → ``<page_up>``).
 
-    Raises :class:`ValueError` for empty / modifier-only specs; the
-    workspace's rebind widget gates on :func:`is_valid_spec` so the
-    error path here is just a defence in depth.
+    Raises :class:`ValueError` for empty / modifier-only specs and
+    for keys pynput has no name for; the workspace's rebind widget
+    gates on :func:`is_valid_spec`.
     """
-    parts = [_normalise_token(t) for t in user_spec.split("+") if t.strip()]
+    text = user_spec.strip()
+    plus_key = text.endswith("++")      # "Ctrl++": the key itself is a plus sign
+    parts = [_normalise_token(t) for t in text.removesuffix("++").split("+") if t.strip()]
+    if plus_key and parts:
+        parts.append("+")
     if not parts:
         raise ValueError(f"empty hotkey spec: {user_spec!r}")
     out: list[str] = []
@@ -110,15 +132,14 @@ def to_pynput_spec(user_spec: str) -> str:
                 f"{user_spec!r} — modifiers must come first",
             )
         out.append(f"<{token}>")
-    final = parts[-1]
-    if not final:
-        raise ValueError(f"trailing key empty in {user_spec!r}")
+    final = _QT_KEY_NAMES.get(parts[-1], parts[-1])
     if final in _MODIFIER_TOKENS:
         raise ValueError(
             f"spec {user_spec!r} ends on modifier {final!r} — needs a "
             f"non-modifier key as the final token",
         )
-    # pynput uses <f1>..<f12> / <space> / <esc> etc. for named keys.
+    if len(final) > 1 and final not in _NAMED_KEYS:
+        raise ValueError(f"{final!r} in {user_spec!r} is not a key a global hotkey can use")
     out.append(f"<{final}>" if len(final) > 1 else final)
     return "+".join(out)
 

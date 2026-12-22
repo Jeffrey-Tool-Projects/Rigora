@@ -125,14 +125,24 @@ class PresetStore:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
 
-    def _read(self) -> dict[str, dict]:
+    def _stored(self) -> dict:
+        """Every preset in the file as it is; ``ValueError`` when it cannot be read."""
         if not self.path.is_file():
             return {}
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"cannot read the presets in {self.path}: {exc}") from exc
+        presets = data.get("presets", {}) if isinstance(data, dict) else None
+        if not isinstance(presets, dict):
+            raise ValueError(f"cannot read the presets in {self.path}: no preset list")
+        return presets
+
+    def _read(self) -> dict[str, dict]:
+        try:
+            presets = self._stored()
+        except ValueError:
             return {}
-        presets = data.get("presets", {}) if isinstance(data, dict) else {}
         valid = {}
         for name, preset in presets.items():
             try:
@@ -154,11 +164,13 @@ class PresetStore:
         return presets[name]
 
     def save(self, name: str, preset: dict) -> None:
+        """Add or replace one preset. A file that cannot be read is left
+        alone (``ValueError``) rather than replaced by this one preset."""
         if not name.strip() or name in BUILTIN_PRESETS:
             raise ValueError("choose a new, non-empty preset name")
         _check_preset(preset)
         from rigora.system.atomic_write import write_text_atomically
-        presets = self._read()
+        presets = self._stored()
         presets[name] = preset
         self.path.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomically(

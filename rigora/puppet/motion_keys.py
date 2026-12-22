@@ -83,40 +83,46 @@ def _rebuild(track: MotionTrack, points: list[tuple[float, float]], spans: list[
                       for i in range(len(points) - 1)]
 
 
-def _clamp_time(t: float, duration: float | None) -> float:
-    t = max(0.0, t)
-    return t if duration is None else min(duration, t)
-
-
 # ---------------------------------------------------------------------------
 # Operations
 # ---------------------------------------------------------------------------
 
 
+def _allowed_shift(points, chosen: list[int], dt: float, duration: float | None) -> float:
+    """``dt`` cut back so no chosen key passes an unchosen neighbour or the
+    motion's ends. Never turns a shift around."""
+    low = -points[chosen[0]][0]
+    high = math.inf if duration is None else duration - points[chosen[-1]][0]
+    for index in chosen:
+        t = points[index][0]
+        if index and index - 1 not in chosen:
+            low = max(low, points[index - 1][0] + _EPSILON - t)
+        if index + 1 < len(points) and index + 1 not in chosen:
+            high = min(high, points[index + 1][0] - _EPSILON - t)
+    return min(max(dt, min(low, 0.0)), max(high, 0.0))
+
+
 def move_keys(track: MotionTrack, selection: list[int], dt: float, dv: float, *,
               duration: float | None = None, snap: float | None = None,
               value_range: tuple[float, float] | None = None) -> list[int]:
-    """Shift keys in time and value. Moved keys never pass an unselected
-    neighbour; a move that would reorder keys is clamped. Returns the moved
+    """Shift keys in time and value. The keys keep their distances: ``snap``
+    aligns the first one, and a shift that would pass an unselected neighbour
+    or leave the motion is cut short for all of them. Returns the moved
     indices. Bezier handles travel with their segment's endpoints."""
     points = keys(track)
     chosen = sorted({i for i in selection if 0 <= i < len(points)})
     if not chosen:
         return []
     spans = [_relative(s) for s in track.segments]
-    fixed = [i for i in range(len(points)) if i not in chosen]
+    if dt:
+        first = points[chosen[0]][0]
+        dt = _allowed_shift(points, chosen, snap_time(first + dt, snap) - first, duration)
     for index in chosen:
         t, v = points[index]
-        new_t = _clamp_time(snap_time(t + dt, snap), duration)
-        lower = max((points[j][0] for j in fixed if j < index), default=0.0)
-        upper = min((points[j][0] for j in fixed if j > index), default=math.inf)
-        new_t = min(max(new_t, lower + _EPSILON if index else lower), upper - _EPSILON)
         new_v = v + dv
         if value_range is not None:
             new_v = min(max(new_v, value_range[0]), value_range[1])
-        points[index] = (new_t, new_v)
-    if any(b[0] < a[0] for a, b in zip(points, points[1:], strict=False)):
-        return []    # a selection squeezed past itself; refuse rather than reorder
+        points[index] = (round(t + dt, 9) if dt and snap else t + dt, new_v)
     _rebuild(track, points, spans)
     return chosen
 
@@ -143,6 +149,8 @@ def scale_keys(track: MotionTrack, selection: list[int], factor: float, *,
         points[index] = (t + shift, v)
     if points[0][0] < -_EPSILON or (duration is not None and points[-1][0] > duration + _EPSILON):
         raise ValueError("scaled keys would leave the motion's duration")
+    if first and points[first][0] <= points[first - 1][0]:
+        raise ValueError("scaled keys would pass the key before them")
     _rebuild(track, points, spans)
     return chosen
 

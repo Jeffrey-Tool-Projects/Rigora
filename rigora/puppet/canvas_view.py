@@ -37,19 +37,17 @@ class PuppetCanvasViewMixin:
     def zoom_factor(self) -> float:
         return self._zoom
 
-    def _maybe_refit_view(self) -> None:  # pragma: no cover - GL needs display
+    def _maybe_refit_view(self) -> None:
         if self._user_view_locked:
             return
-        size = self._device_pixel_size()
         if self._document is None:
             return
+        # Widget units, not device pixels: ``resizeGL`` sets the projection from
+        # the widget size and pointer events arrive in the same units, while Qt
+        # scales the viewport to the screen's pixels by itself.
         self._zoom, self._pan_x, self._pan_y = fit_view(
-            size, self._document.size,
+            (self.width(), self.height()), self._document.size,
         )
-
-    def _device_pixel_size(self) -> tuple[int, int]:  # pragma: no cover - Qt edge
-        ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
-        return int(self.width() * ratio), int(self.height() * ratio)
 
     def wheelEvent(self, event: QWheelEvent) -> None:   # pragma: no cover - Qt UI
         delta = event.angleDelta().y()

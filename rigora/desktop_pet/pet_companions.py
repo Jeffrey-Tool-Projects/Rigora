@@ -14,7 +14,9 @@ from PySide6.QtCore import QObject, Signal
 from rigora.desktop_pet import pet_roster
 from rigora.desktop_pet import settings as pet_settings
 from rigora.desktop_pet.edge_snap import Rect
-from rigora.desktop_pet.pet_screens import recover, relative_position
+from rigora.desktop_pet.pet_resources import shared_rigs
+from rigora.desktop_pet.pet_screens import placement_fields, recover
+from rigora.desktop_pet.pet_script import PetScriptError, load_script
 from rigora.system.best_effort import best_effort
 
 logger = logging.getLogger(__name__)
@@ -22,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 class CompanionManager(QObject):
     changed = Signal()
+    rig_failed = Signal(str, str)
+    """``(pet id, path)`` of a character that started without its rig."""
 
     def __init__(self, primary=None, *, window_factory=None, show=True,
                  screens=None, parent=None) -> None:
@@ -57,8 +61,8 @@ class CompanionManager(QObject):
             window = self._make(pet_id)
             self.windows[pet_id] = window
             rig = str(pet_settings.load(pet_id).get("last_rig_path") or "")
-            if rig:
-                window.load_puppet_file(rig)
+            if rig and not window.load_puppet_file(rig):
+                self.rig_failed.emit(pet_id, rig)
         pet_roster.set_enabled(pet_id, True)
         if self._show:
             window.show()
@@ -88,18 +92,40 @@ class CompanionManager(QObject):
         return removed
 
     def change_rig(self, pet_id: str, path) -> bool:
+        """Give a character another rig; False when the file cannot be loaded,
+        also for a stopped character, which keeps the one it had."""
         window = self.window(pet_id)
-        if window is None:
-            pet_settings.update(pet_id, last_rig_path=str(path))
-            return True
-        return bool(window.load_puppet_file(path))
+        if window is not None:
+            return bool(window.load_puppet_file(path))
+        try:
+            shared_rigs.load(path)
+        except Exception as exc:   # noqa: BLE001 - load_puppet has many failure modes
+            logger.warning("character %s: cannot use rig %s: %s", pet_id, path, exc)
+            return False
+        pet_settings.update(pet_id, last_rig_path=str(path))
+        return True
 
     def change_script(self, pet_id: str, path) -> bool:
+        """Like :meth:`change_rig`, for the pet script."""
         window = self.window(pet_id)
-        if window is None:
-            pet_settings.update(pet_id, script_path=str(path))
-            return True
-        return bool(window.load_script_file(path))
+        if window is not None:
+            return bool(window.load_script_file(path))
+        try:
+            load_script(path)
+        except PetScriptError as exc:
+            logger.warning("character %s: cannot use script %s: %s", pet_id, path, exc)
+            return False
+        pet_settings.update(pet_id, script_path=str(path))
+        return True
+
+    def copy_settings(self, source: str, target: str) -> list[str]:
+        """Copy look and behaviour settings, applying them at once when
+        ``target`` is running."""
+        copied = pet_roster.copy_settings(source, target)
+        window = self.window(target)
+        if copied and window is not None:
+            window.reload_settings()
+        return copied
 
     def start_enabled(self) -> list[str]:
         """Start every enabled companion (on launch or after a layout)."""
@@ -119,13 +145,7 @@ class CompanionManager(QObject):
     def _remember_position(self, pet_id: str, window) -> None:
         screens = self._screens() if self._screens is not None else []
         rect = Rect(window.x(), window.y(), window.width(), window.height())
-        fields = {"position": [rect.x, rect.y]}
-        best = recover(rect, screens) if screens else None
-        if best is not None:
-            screen = next(s for s in screens if s.name == best.screen)
-            fields["screen_name"] = screen.name
-            fields["relative_position"] = list(relative_position(rect, screen))
-        pet_settings.update(pet_id, **fields)
+        pet_settings.update(pet_id, **placement_fields(rect, screens))
 
     def save_layout(self, name: str) -> dict:
         for pet_id, window in self.windows.items():
@@ -142,40 +162,40 @@ class CompanionManager(QObject):
                 self.stop(pet_id)
         for pet_id in running - {pet_settings.DEFAULT_PET_ID}:
             window = self.windows.get(pet_id) or self.start(pet_id)
-            self._place(pet_id, window)
+            self._place(pet_id, window, pet_settings.load(pet_id)["position"])
+        primary = self._primary() if self._primary is not None else None
+        if primary is not None:
+            self._place(pet_settings.DEFAULT_PET_ID, primary,
+                        pet_settings.load()["position"])
         return sorted(running)
 
-    def _place(self, pet_id: str, window) -> None:
+    def _place(self, pet_id: str, window, position) -> str | None:
+        """Bring ``window`` to ``position``, or where :func:`recover` says it
+        belongs when that is off the screens; returns the reason."""
         screens = self._screens() if self._screens is not None else []
         data = pet_settings.load(pet_id)
-        position = data.get("position") or [-1, -1]
-        rect = Rect(int(position[0]), int(position[1]), window.width(), window.height())
+        rect = Rect(position[0], position[1], window.width(), window.height())
         relative = data.get("relative_position")
-        placement = recover(rect, screens, saved_screen=str(data.get("screen_name") or ""),
-                            relative=tuple(relative) if isinstance(relative, list) else None)
-        if placement is not None and (placement.x, placement.y) != (window.x(), window.y()):
+        placement = recover(rect, screens, saved_screen=data["screen_name"],
+                            relative=tuple(relative) if relative else None)
+        if placement is None:
+            return None
+        if (placement.x, placement.y) != (window.x(), window.y()):
             window.move(placement.x, placement.y)
+        return placement.reason
 
     def revalidate(self, reason: str = "") -> dict[str, str]:
         """After a screen change or wake: bring every character back onto a
         work area. Returns what happened per character."""
-        screens = self._screens() if self._screens is not None else []
         outcome = {}
         targets = dict(self.windows)
         primary = self._primary() if self._primary is not None else None
         if primary is not None:
             targets[pet_settings.DEFAULT_PET_ID] = primary
         for pet_id, window in targets.items():
-            data = pet_settings.load(pet_id)
-            rect = Rect(window.x(), window.y(), window.width(), window.height())
-            relative = data.get("relative_position")
-            placement = recover(rect, screens, saved_screen=str(data.get("screen_name") or ""),
-                                relative=tuple(relative) if isinstance(relative, list) else None)
-            if placement is None:
-                continue
-            if (placement.x, placement.y) != (rect.x, rect.y):
-                window.move(placement.x, placement.y)
-            outcome[pet_id] = placement.reason
+            reason_moved = self._place(pet_id, window, (window.x(), window.y()))
+            if reason_moved is not None:
+                outcome[pet_id] = reason_moved
         if outcome:
             logger.info("characters revalidated after %s: %s", reason or "change", outcome)
         return outcome

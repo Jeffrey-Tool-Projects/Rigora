@@ -20,6 +20,11 @@ class PuppetMotionRecordMixin:
         else:
             self._motion_recorder.stop()
 
+    def _show_motion_recording(self, recording: bool) -> None:
+        """Undo, opening a file and saving end a take without the button."""
+        if not recording:
+            self._reset_toggle(self._motion_record_toggle)
+
     def _start_motion_recording(self) -> bool:
         if self._canvas.document() is None:
             return False
@@ -75,8 +80,10 @@ class PuppetMotionRecordMixin:
         if document is None:
             return None
         if conflict is None:
-            conflict = (self._choose_take_conflict(motion.name)
-                        if name_conflict(document, motion.name) else CONFLICT_RENAME)
+            # While the editor closes there is nobody to ask; both are kept.
+            asks = (name_conflict(document, motion.name)
+                    and not getattr(self, "_shutdown_complete", False))
+            conflict = self._choose_take_conflict(motion.name) if asks else CONFLICT_RENAME
         if conflict == CONFLICT_DISCARD and name_conflict(document, motion.name):
             self._announce("puppet_take_discarded", "Take discarded; nothing changed.")
             return None

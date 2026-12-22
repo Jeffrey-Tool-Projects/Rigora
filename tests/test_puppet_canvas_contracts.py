@@ -182,6 +182,7 @@ def test_expression_and_pose_no_op_contracts():
     host._active_expressions = []
     host._active_pose = {}
     host.pose_changed = SimpleNamespace(emit=lambda *args: calls.append(args))
+    host.expressions_changed = SimpleNamespace(emit=lambda: None)
     assert host.add_expression("missing") is False
     assert host.add_expression("smile") is True
     assert host.add_expression("smile") is False

@@ -338,3 +338,16 @@ def test_bridge_error_surfaces_via_dialog(qapp, tmp_path, monkeypatch):
         assert isinstance(seen[0], CubismBridgeError)
     finally:
         ws.deleteLater()
+
+
+def test_importing_two_motions_with_one_name_keeps_both(tmp_path):
+    from rigora.puppet.document_io import from_zip_bytes, to_zip_bytes
+    paths = [tmp_path / folder / "idle.motion3.json" for folder in ("a", "b")]
+    for seconds, path in enumerate(paths, 1):
+        path.parent.mkdir()
+        path.write_text(f'{{"Meta": {{"Duration": {seconds}}}}}', encoding="utf-8")
+    document = _make_demo_document()
+    for path in paths:
+        PuppetWorkspace._dispatch_cubism_import(None, document, str(path))   # noqa: SLF001
+    assert [(m.name, m.duration) for m in document.motions] == [("idle", 1.0), ("idle (2)", 2.0)]
+    assert from_zip_bytes(to_zip_bytes(document)).motions == document.motions

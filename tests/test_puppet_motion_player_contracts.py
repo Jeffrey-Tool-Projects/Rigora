@@ -67,6 +67,7 @@ class _Effect:
         self._fail_stop = fail_stop
         self.state = "stopped"
         self.position_ms = 0
+        self.duration_ms = 0        # 0 until the file is loaded, as in Qt
 
     def setSource(self, url):  # noqa: N802 - mirrors QMediaPlayer
         self.calls.append(("source", url.toLocalFile()))
@@ -77,6 +78,9 @@ class _Effect:
 
     def position(self):
         return self.position_ms
+
+    def duration(self):
+        return self.duration_ms
 
     def playbackState(self):  # noqa: N802 - mirrors QMediaPlayer
         return self.state
@@ -649,4 +653,60 @@ def test_existing_sound_effect_is_reused(qapp):
         player._sound_effect = effect  # noqa: SLF001
         assert player._ensure_sound_effect() is effect  # noqa: SLF001
     finally:
+        player.deleteLater()
+
+
+def test_a_short_sound_starts_again_on_the_next_loop_and_never_early(qapp, clock, tmp_path):
+    wav = tmp_path / "s.wav"
+    wav.write_bytes(b"RIFF")
+    player = MotionPlayer(_Canvas())
+    effect = _Effect()
+    effect.duration_ms = 400
+    try:
+        player._sound_effect = effect  # noqa: SLF001
+        player.set_motion(_motion(sound=str(wav)))
+        player.play()
+        effect.state = "stopped"                       # the sound ended by itself
+        effect.calls.clear()
+        player.seek(player.duration() * 0.9)           # past the end of the sound
+        assert ("play",) not in effect.calls
+        player.seek(player.duration() + 0.1)           # the next loop
+        assert effect.calls[-2:] == [("position", 100), ("play",)]
+    finally:
+        player._timer.stop()  # noqa: SLF001
+        player.deleteLater()
+
+
+def test_binding_another_motion_stops_the_old_sound(qapp, clock, tmp_path):
+    wav = tmp_path / "s.wav"
+    wav.write_bytes(b"RIFF")
+    player = MotionPlayer(_Canvas())
+    effect = _Effect()
+    try:
+        player._sound_effect = effect  # noqa: SLF001
+        player.set_motion(_motion(sound=str(wav)))
+        player.play()
+        player.set_motion(None)
+        assert effect.calls[-1] == ("stop",)
+    finally:
+        player._timer.stop()  # noqa: SLF001
+        player.deleteLater()
+
+
+def test_play_during_a_fade_out_keeps_playing(qapp, clock):
+    player = MotionPlayer(_Canvas(_doc()))
+    try:
+        player.set_default_fade(0.0, 0.5)
+        player.set_motion(_motion())
+        player.play()
+        clock.now += 0.2
+        player.stop()
+        assert player.is_fading_out()
+        player.play()
+        clock.now += 0.6
+        player._on_tick()  # noqa: SLF001
+        assert player.is_playing() and not player.is_fading_out()
+        assert player.elapsed() == pytest.approx(0.6)
+    finally:
+        player._timer.stop()  # noqa: SLF001
         player.deleteLater()

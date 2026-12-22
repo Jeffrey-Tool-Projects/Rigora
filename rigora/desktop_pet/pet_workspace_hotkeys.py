@@ -25,6 +25,7 @@ from rigora.desktop_pet.hotkey_manager import (
     DEFAULT_HOTKEY_BINDINGS,
     is_valid_spec,
 )
+from rigora.desktop_pet.pet_feature_base import merge_bindings
 from rigora.desktop_pet.pet_workspace_toggles import _set_quietly, _tr
 
 # (action, label key, English label) for each row of the Global hotkeys group.
@@ -43,11 +44,7 @@ def _hotkey_label(action: str) -> str:
 
 def saved_hotkeys() -> dict[str, str]:
     """The pet's key bindings: the defaults, overridden by every saved non-empty spec."""
-    persisted = pet_settings.load().get("hotkeys", {}) or {}
-    merged = dict(DEFAULT_HOTKEY_BINDINGS)
-    if isinstance(persisted, dict):
-        merged.update({a: s for a, s in persisted.items() if isinstance(s, str) and s})
-    return merged
+    return merge_bindings(DEFAULT_HOTKEY_BINDINGS, pet_settings.load().get("hotkeys"))
 
 
 def hotkey_conflict_notice(bindings: dict[str, str]) -> str:
@@ -59,6 +56,22 @@ def hotkey_conflict_notice(bindings: dict[str, str]) -> str:
                    "These hotkeys share one key — change one of them: {pairs}")
     pairs = "; ".join(" / ".join(_hotkey_label(a) for a in actions) for actions in clashes.values())
     return template.format(pairs=pairs)
+
+
+def _hotkey_refusal(bindings: dict[str, str], action: str, spec: str) -> str:
+    """Why *spec* cannot become *action*'s key, or "" when it can."""
+    if not spec:
+        return ""
+    if not is_valid_spec(spec):
+        return _tr("desktop_pet_hotkey_unusable",
+                   "{key} cannot be a global hotkey — kept the previous key").format(key=spec)
+    clash = clashing_action(bindings, action, spec)
+    if clash is None:
+        return ""
+    return _tr(
+        "desktop_pet_hotkey_taken",
+        "{key} is already the key for “{action}” — kept the previous key",
+    ).format(key=spec, action=_hotkey_label(clash))
 
 
 class PetWorkspaceHotkeysMixin:
@@ -87,6 +100,7 @@ class PetWorkspaceHotkeysMixin:
         self._hotkey_edits: dict[str, QKeySequenceEdit] = {}
         for action, label_key, default_label in _HOTKEY_ROWS:
             edit = QKeySequenceEdit(QKeySequence(merged[action]))
+            edit.setMaximumSequenceLength(1)    # a global hotkey is one key press
             edit.editingFinished.connect(
                 lambda _a=action, _e=edit: self._on_hotkey_edited(_a, _e),
             )
@@ -110,26 +124,19 @@ class PetWorkspaceHotkeysMixin:
         """Persist the new binding (if parseable) and refresh the
         running listener so the change takes effect immediately.
 
-        A key another action already uses is refused: the edit goes back to
-        the action's current key and the status line names the other action.
+        A key that cannot be a global hotkey, or that another action already
+        uses, is refused: the edit goes back to the action's current key and
+        the status line says why.
         """
         spec = edit.keySequence().toString()
-        if not spec or not is_valid_spec(spec):
-            return
         bindings = saved_hotkeys()
-        clash = clashing_action(bindings, action, spec)
-        if clash is not None:
+        refusal = _hotkey_refusal(bindings, action, spec)
+        if refusal or not spec:
             edit.setKeySequence(QKeySequence(bindings.get(action, "")))
-            self._status.setText(_tr(
-                "desktop_pet_hotkey_taken",
-                "{key} is already the key for “{action}” — kept the previous key",
-            ).format(key=spec, action=_hotkey_label(clash)))
+            if refusal:
+                self._status.setText(refusal)
             return
-        persisted = pet_settings.load().get("hotkeys", {}) or {}
-        if not isinstance(persisted, dict):
-            persisted = {}
-        persisted[action] = spec
-        pet_settings.update(hotkeys=persisted)
+        pet_settings.update(hotkeys={**pet_settings.load()["hotkeys"], action: spec})
         self._status.setText(hotkey_conflict_notice(saved_hotkeys()))
         if self._pet_window is not None and self._pet_window.hotkeys_enabled():
             self._pet_window.set_hotkeys_enabled(True)

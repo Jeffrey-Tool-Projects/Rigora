@@ -106,6 +106,8 @@ class MotionPlayer(
         # motion's fade-in. We reset state directly rather than calling
         # the public stop() which would emit before we've bound the
         # new motion — that race confuses listeners in transport UI.
+        if self._is_playing or self._fading_out:
+            self._stop_sound()
         self._is_playing = False
         self._timer.stop()
         self._elapsed = 0.0
@@ -118,6 +120,13 @@ class MotionPlayer(
             if effective_in > 0.0:
                 self._fade_in_total = effective_in
                 self._fade_source = previous_values
+        self.state_changed.emit()
+
+    def rebind(self, motion: Motion) -> None:
+        """Go on with ``motion``, a newer copy of the bound one: undo and a
+        refused edit replace the document's motions."""
+        self._motion = motion
+        self._loop = bool(motion.loop)
         self.state_changed.emit()
 
     def motion(self) -> Motion | None:
@@ -182,6 +191,10 @@ class MotionPlayer(
     def play(self) -> None:
         if self._motion is None or self._is_playing:
             return
+        if self._fading_out:
+            # Play after Stop starts over; the unfinished fade would end it again.
+            self._reset_fade_state()
+            self._elapsed = 0.0
         self._is_playing = True
         self._wall_anchor = time.monotonic() - self._elapsed
         self._timer.start()

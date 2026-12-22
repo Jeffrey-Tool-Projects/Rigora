@@ -2,7 +2,7 @@
 
 Checks ``$ref`` (to ``#/$defs/...``), ``type``, ``enum``, ``const``,
 ``properties``, ``required``, ``additionalProperties``, ``items``,
-``minItems``, ``maxItems``, ``minimum``, ``maximum``, ``minLength``,
+``minItems``, ``maxItems``, ``minimum``, ``exclusiveMinimum``, ``maximum``, ``minLength``,
 ``allOf``, ``anyOf`` and ``if`` / ``then`` — enough for
 :mod:`rigora.puppet.format_schema` without a third-party package, so the
 CLI and the MCP server can validate a file with the default dependencies.
@@ -69,12 +69,20 @@ def _check_value(instance: Any, schema: dict, _root: dict, path: str) -> list[st
     if "enum" in schema and instance not in schema["enum"]:
         errors.append(f"{path}: {instance!r} is not one of {schema['enum']}")
     if _TYPES["number"](instance):
-        if "minimum" in schema and instance < schema["minimum"]:
-            errors.append(f"{path}: {instance} is below the minimum {schema['minimum']}")
-        if "maximum" in schema and instance > schema["maximum"]:
-            errors.append(f"{path}: {instance} is above the maximum {schema['maximum']}")
+        errors += _check_range(instance, schema, path)
     if isinstance(instance, str) and len(instance) < schema.get("minLength", 0):
         errors.append(f"{path}: shorter than {schema['minLength']} characters")
+    return errors
+
+
+def _check_range(number: float, schema: dict, path: str) -> list[str]:
+    errors = []
+    if "minimum" in schema and number < schema["minimum"]:
+        errors.append(f"{path}: {number} is below the minimum {schema['minimum']}")
+    if "exclusiveMinimum" in schema and not number > schema["exclusiveMinimum"]:
+        errors.append(f"{path}: {number} must be above {schema['exclusiveMinimum']}")
+    if "maximum" in schema and number > schema["maximum"]:
+        errors.append(f"{path}: {number} is above the maximum {schema['maximum']}")
     return errors
 
 

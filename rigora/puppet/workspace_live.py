@@ -275,4 +275,5 @@ class PuppetLiveMixin:
             "puppet_vts_on" if enabled else "puppet_vts_off",
             "VTS API listening on 127.0.0.1:{port}"
             if enabled else "VTS API stopped",
+            port=self._vts_server.port(),
         )

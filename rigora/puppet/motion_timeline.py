@@ -13,10 +13,11 @@ correct segment field.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPen
+from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -25,7 +26,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGraphicsEllipseItem,
     QGraphicsItem,
-    QGraphicsLineItem,
+    QGraphicsPathItem,
     QGraphicsScene,
     QGraphicsView,
     QHBoxLayout,
@@ -45,6 +46,7 @@ from rigora.puppet.motion_keys import (
     KeyClip,
     copy_keys,
     filter_tracks,
+    keys,
     move_keys,
     paste_keys,
     scale_keys,
@@ -53,7 +55,7 @@ from rigora.puppet.motion_keys import (
 )
 
 if TYPE_CHECKING:
-    from rigora.puppet.document import Motion
+    from rigora.puppet.document import Motion, MotionSegment
 
 
 # Scene units are pixels at zoom = 1; the view auto-fits on first show.
@@ -84,9 +86,15 @@ class MotionTimelineWidget(QGraphicsView):
     def mousePressEvent(self, event):
         self.edit_started.emit()
         super().mousePressEvent(event)
+        handle = self._scene.mouseGrabberItem()
+        if self._track is not None and isinstance(handle, _EndpointHandle | _ControlHandle):
+            self._drag = _Drag(handle, list(self._track.segments))
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
+        if self._drag is not None:
+            self._drag = None
+            self._rebuild()
         call_later(0, self, self.edit_finished.emit)
 
     def __init__(self, parent=None):
@@ -104,6 +112,9 @@ class MotionTimelineWidget(QGraphicsView):
         self._scene.selectionChanged.connect(self._remember_selection)
         self._motion: Motion | None = None
         self._track: MotionTrack | None = None
+        self._drag: _Drag | None = None
+        self._curve: QGraphicsPathItem | None = None
+        self._tangents: QGraphicsPathItem | None = None
         self._duration: float = 1.0
         self._value_min: float = -1.0
         self._value_max: float = 1.0
@@ -118,6 +129,7 @@ class MotionTimelineWidget(QGraphicsView):
     ) -> None:
         self._motion = motion
         self._track = track
+        self._drag = None
         self._duration = float(motion.duration) if motion is not None else 1.0
         self._value_min = float(value_min)
         self._value_max = float(value_max)
@@ -162,12 +174,14 @@ class MotionTimelineWidget(QGraphicsView):
 
     def _rebuild(self) -> None:
         self._rebuilding = True
+        self._curve = self._tangents = None
         try:
             self._scene.clear()
             self._scene.setSceneRect(0.0, 0.0, _SCENE_WIDTH, _SCENE_HEIGHT)
             self._draw_grid()
             if self._track is not None:
-                self._draw_segments()
+                self._draw_curve()
+                self._add_handles()
         finally:
             self._rebuilding = False
         self.select_keys(self._selection)
@@ -202,44 +216,70 @@ class MotionTimelineWidget(QGraphicsView):
             x = self._time_to_x(t)
             self._scene.addLine(x, middle - high * half, x, middle - low * half, pen)
 
-    def _draw_segments(self) -> None:
-        # _rebuild() gates on ``self._track is None`` before calling this,
-        # so the early-return keeps the runtime defined on the ``-O`` path
-        # (which strips asserts) without a NotImplementedError surface.
-        if self._track is None:
-            return
-        curve_pen = QPen(QColor(150, 200, 255), 2)
-        ctrl_pen = QPen(QColor(160, 120, 200), 1, Qt.PenStyle.DashLine)
-        for index, segment in enumerate(self._track.segments):
-            p0 = self._scene_point(*segment.p0)
-            p1 = self._scene_point(*segment.p1)
-            self._scene.addLine(QGraphicsLineItem(p0.x(), p0.y(), p1.x(), p1.y()).line(), curve_pen)
+    def _draw_curve(self) -> None:
+        """Draw, or while a key is dragged redraw, the curve as it plays."""
+        for old in (self._curve, self._tangents):
+            if old is not None:
+                self._scene.removeItem(old)
+        curve, tangents = QPainterPath(), QPainterPath()
+        for segment in self._track.segments:
+            p0, p1 = self._scene_point(*segment.p0), self._scene_point(*segment.p1)
+            curve.moveTo(p0)
             if segment.type == "cubic-bezier" and segment.c0 and segment.c1:
-                c0 = self._scene_point(*segment.c0)
-                c1 = self._scene_point(*segment.c1)
-                # Dashed lines from endpoints to control handles.
-                self._scene.addLine(p0.x(), p0.y(), c0.x(), c0.y(), ctrl_pen)
-                self._scene.addLine(p1.x(), p1.y(), c1.x(), c1.y(), ctrl_pen)
-                self._scene.addItem(_ControlHandle(
-                    self, segment_index=index, field="c0",
-                    center=c0, color=QColor(220, 150, 220),
-                ))
-                self._scene.addItem(_ControlHandle(
-                    self, segment_index=index, field="c1",
-                    center=c1, color=QColor(220, 150, 220),
-                ))
-            # p1 endpoint handle. The first segment's p0 is the curve's
-            # absolute start; subsequent segments share p0 with the
-            # previous p1, so we only render p1 to avoid stacking.
-            self._scene.addItem(_EndpointHandle(
-                self, segment_index=index, center=p1,
-            ))
-        # Render the very first p0 too so the user can drag the start.
+                c0, c1 = self._scene_point(*segment.c0), self._scene_point(*segment.c1)
+                curve.cubicTo(c0, c1, p1)
+                for key, control in ((p0, c0), (p1, c1)):
+                    tangents.moveTo(key)
+                    tangents.lineTo(control)
+                continue
+            if segment.type == "stepped":
+                curve.lineTo(p1.x(), p0.y())
+            elif segment.type == "inverse-stepped":
+                curve.lineTo(p0.x(), p1.y())
+            curve.lineTo(p1)
+        self._curve = self._scene.addPath(curve, QPen(QColor(150, 200, 255), 2))
+        self._tangents = self._scene.addPath(
+            tangents, QPen(QColor(160, 120, 200), 1, Qt.PenStyle.DashLine))
+
+    def _add_handles(self) -> None:
+        for index, segment in enumerate(self._track.segments):
+            if segment.type == "cubic-bezier" and segment.c0 and segment.c1:
+                for name in ("c0", "c1"):
+                    self._scene.addItem(_ControlHandle(self, segment_index=index, field=name))
+            # Segments share their endpoints: one handle for each end, and one
+            # more for where the curve starts.
+            self._scene.addItem(_EndpointHandle(self, segment_index=index))
         if self._track.segments:
-            start = self._scene_point(*self._track.segments[0].p0)
-            self._scene.addItem(_EndpointHandle(
-                self, segment_index=0, center=start, is_start=True,
-            ))
+            self._scene.addItem(_EndpointHandle(self, segment_index=0, is_start=True))
+
+    def _refresh(self) -> None:
+        """Show the edited track. While a handle is dragged the handles stay,
+        since replacing the one under the mouse would end the drag."""
+        if self._drag is None:
+            self._rebuild()
+            return
+        self._draw_curve()
+        self._rebuilding = True
+        try:
+            for item in self._scene.items():
+                if isinstance(item, _EndpointHandle | _ControlHandle) \
+                        and item is not self._drag.handle:
+                    item.setPos(self._scene_point(*item.point()))
+        finally:
+            self._rebuilding = False
+
+    def _handle_moved(self, handle: _EndpointHandle | _ControlHandle, position: QPointF) -> None:
+        if self._rebuilding or self._track is None:
+            return                          # placed by the view, not by the user
+        if self._drag is not None:
+            if handle is self._drag.handle:     # the other selected keys follow it
+                self._track.segments = list(self._drag.segments)
+                handle.apply(position)
+            return
+        # Moved by other means: this rebuilds the scene, which deletes the
+        # handle that is still telling us about it.
+        track = self._track
+        call_later(0, self, lambda: handle.apply(position) if self._track is track else None)
 
     # ---- coordinate mapping --------------------------------------------
 
@@ -282,38 +322,34 @@ class MotionTimelineWidget(QGraphicsView):
     def update_endpoint(
         self, segment_index: int, point: QPointF, *, is_start: bool = False,
     ) -> None:
-        if self._track is None:
+        """Move a key to ``point``, between its neighbours and inside the graph.
+        During a drag the other selected keys move with it."""
+        if self._track is None or not 0 <= segment_index < len(self._track.segments):
             return
-        if not 0 <= segment_index < len(self._track.segments):
-            return
+        index = 0 if is_start else segment_index + 1
         t, v = self.scene_to_track(point)
-        t = snap_time(t, self.snap_step)
-        segment = self._track.segments[segment_index]
-        if is_start:
-            segment.p0 = (t, v)
-        else:
-            segment.p1 = (t, v)
-            # Keep the following segment's p0 in sync — Cubism's contract
-            # is that segment[i].p1 == segment[i+1].p0.
-            if segment_index + 1 < len(self._track.segments):
-                self._track.segments[segment_index + 1].p0 = (t, v)
-        self._rebuild()
+        old_t, old_v = keys(self._track)[index]
+        selection = {index, *(self._selection if self._drag is not None else ())}
+        move_keys(self._track, sorted(selection), t - old_t, v - old_v,
+                  duration=self._duration, snap=self.snap_step,
+                  value_range=(self._value_min, self._value_max))
+        self._refresh()
         self.track_modified.emit()
 
     def update_control(
         self, segment_index: int, field: str, point: QPointF,
     ) -> None:
+        """Move a bezier handle; it stays between the keys of its segment."""
         if self._track is None or field not in ("c0", "c1"):
             return
         if not 0 <= segment_index < len(self._track.segments):
             return
         t, v = self.scene_to_track(point)
-        segment = self._track.segments[segment_index]
-        if field == "c0":
-            segment.c0 = (t, v)
-        else:
-            segment.c1 = (t, v)
-        self._rebuild()
+        segment = replace(self._track.segments[segment_index])
+        t = min(max(t, segment.p0[0]), segment.p1[0])
+        setattr(segment, field, (t, v))
+        self._track.segments[segment_index] = segment
+        self._refresh()
         self.track_modified.emit()
 
 
@@ -322,81 +358,67 @@ class MotionTimelineWidget(QGraphicsView):
 # ---------------------------------------------------------------------------
 
 
-class _EndpointHandle(QGraphicsEllipseItem):
-    def __init__(
-        self,
-        view: MotionTimelineWidget,
-        *,
-        segment_index: int,
-        center: QPointF,
-        is_start: bool = False,
-    ):
-        super().__init__(
-            -_ENDPOINT_RADIUS, -_ENDPOINT_RADIUS,
-            _ENDPOINT_RADIUS * 2, _ENDPOINT_RADIUS * 2,
-        )
-        self.setBrush(QBrush(QColor(240, 220, 120)))
-        self.setPen(QPen(QColor(60, 60, 60)))
-        self.setPos(center)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsScenePositionChanges, True)
-        self.setZValue(2.0)
+@dataclass
+class _Drag:
+    """The handle under the mouse and the segments as they were when it was grabbed."""
+
+    handle: _EndpointHandle | _ControlHandle
+    segments: list[MotionSegment]
+
+
+class _Handle(QGraphicsEllipseItem):
+    """A round marker the user can drag; reports its moves to the view."""
+
+    def __init__(self, view: MotionTimelineWidget, radius: float, color: QColor, z: float) -> None:
+        super().__init__(-radius, -radius, radius * 2, radius * 2)
         self._view = view
-        self._segment_index = segment_index
-        self._is_start = is_start
-        self.key_index = 0 if is_start else segment_index + 1
-
-    def itemChange(self, change, value):  # type: ignore[override]
-        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
-            # Defer the model update: it rebuilds the scene, which deletes THIS
-            # handle — doing it synchronously would return into super().itemChange
-            # on a freed C++ object. singleShot(0) runs it after we return.
-            from PySide6.QtCore import QPointF
-            seg, is_start, pos = self._segment_index, self._is_start, QPointF(value)
-            view = self._view
-            track = view.track()
-            call_later(0, view, lambda: (
-                view.update_endpoint(seg, pos, is_start=is_start) if view.track() is track else None
-            ))
-        return super().itemChange(change, value)
-
-
-class _ControlHandle(QGraphicsEllipseItem):
-    def __init__(
-        self,
-        view: MotionTimelineWidget,
-        *,
-        segment_index: int,
-        field: str,
-        center: QPointF,
-        color: QColor,
-    ):
-        super().__init__(
-            -_CONTROL_RADIUS, -_CONTROL_RADIUS,
-            _CONTROL_RADIUS * 2, _CONTROL_RADIUS * 2,
-        )
         self.setBrush(QBrush(color))
         self.setPen(QPen(QColor(60, 60, 60)))
-        self.setPos(center)
+        self.setPos(view._scene_point(*self.point()))   # noqa: SLF001
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsScenePositionChanges, True)
-        self.setZValue(2.5)
-        self._view = view
-        self._segment_index = segment_index
-        self._field = field
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges, True)
+        self.setZValue(z)
 
     def itemChange(self, change, value):  # type: ignore[override]
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
-            # Defer the rebuild — see _EndpointHandle.itemChange (it deletes this
-            # handle, so a synchronous call is a use-after-free).
-            from PySide6.QtCore import QPointF
-            seg, field, pos = self._segment_index, self._field, QPointF(value)
-            view, track = self._view, self._view.track()
-            call_later(0, view, lambda: (
-                view.update_control(seg, field, pos) if view.track() is track else None
-            ))
+            self._view._handle_moved(self, QPointF(value))   # noqa: SLF001
         return super().itemChange(change, value)
+
+
+class _EndpointHandle(_Handle):
+    """A key."""
+
+    def __init__(self, view: MotionTimelineWidget, *, segment_index: int,
+                 is_start: bool = False) -> None:
+        self._segment_index = segment_index
+        self._is_start = is_start
+        self._track = view.track()
+        self.key_index = 0 if is_start else segment_index + 1
+        super().__init__(view, _ENDPOINT_RADIUS, QColor(240, 220, 120), 2.0)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+
+    def point(self) -> tuple[float, float]:
+        segment = self._track.segments[self._segment_index]
+        return segment.p0 if self._is_start else segment.p1
+
+    def apply(self, position: QPointF) -> None:
+        self._view.update_endpoint(self._segment_index, position, is_start=self._is_start)
+
+
+class _ControlHandle(_Handle):
+    """One end of a bezier segment's tangent."""
+
+    def __init__(self, view: MotionTimelineWidget, *, segment_index: int, field: str) -> None:
+        self._segment_index = segment_index
+        self._field = field
+        self._track = view.track()
+        super().__init__(view, _CONTROL_RADIUS, QColor(220, 150, 220), 2.5)
+
+    def point(self) -> tuple[float, float]:
+        return getattr(self._track.segments[self._segment_index], self._field)
+
+    def apply(self, position: QPointF) -> None:
+        self._view.update_control(self._segment_index, self._field, position)
 
 
 # ---------------------------------------------------------------------------

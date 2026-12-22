@@ -15,7 +15,7 @@ from rigora.puppet.document import (
     SCHEMA_VERSION,
     PuppetDocument,
 )
-from rigora.puppet.format_values import PuppetFormatError
+from rigora.puppet.format_values import PuppetFormatError, damage_as_format_error
 from rigora.system.atomic_write import replace_atomically
 
 __all__ = [
@@ -40,21 +40,8 @@ def load_puppet(path: str | Path) -> PuppetDocument:
         raise FileNotFoundError(p)
     if not zipfile.is_zipfile(p):
         raise PuppetFormatError(f"{p} is not a zip archive")
-    try:
-        with zipfile.ZipFile(p, "r") as zf:
-            return _load_from_zip(zf, max_uncompressed=_MAX_UNCOMPRESSED_BYTES)
-    except PuppetFormatError:
-        raise
-    except (KeyError, TypeError, AttributeError, ValueError, IndexError, OverflowError,
-            zipfile.BadZipFile) as exc:
-        # The format parsers are strict but not exhaustive: a manifest
-        # that is a JSON list (AttributeError on .get), a non-numeric size
-        # (ValueError from int()), or a truncated vertex pair (unpack
-        # ValueError) would otherwise escape as a raw exception past the
-        # workspace's (FileNotFoundError, PuppetFormatError) handler. Normalise
-        # every structural fault to PuppetFormatError so the caller reports it
-        # cleanly instead of crashing.
-        raise PuppetFormatError(f"malformed puppet archive {p}: {exc}") from exc
+    with damage_as_format_error(f" {p}"), zipfile.ZipFile(p, "r") as zf:
+        return _load_from_zip(zf, max_uncompressed=_MAX_UNCOMPRESSED_BYTES)
 
 
 def save_puppet(doc: PuppetDocument, path: str | Path) -> None:
@@ -93,11 +80,5 @@ def to_zip_bytes(doc: PuppetDocument) -> bytes:
 def from_zip_bytes(data: bytes) -> PuppetDocument:
     """Inverse of :func:`to_zip_bytes`. Malformed data raises
     :class:`PuppetFormatError`, as :func:`load_puppet` does."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
-            return _load_from_zip(zf, max_uncompressed=_MAX_UNCOMPRESSED_BYTES)
-    except PuppetFormatError:
-        raise
-    except (KeyError, TypeError, AttributeError, ValueError, IndexError, OverflowError,
-            zipfile.BadZipFile) as exc:
-        raise PuppetFormatError(f"malformed puppet archive: {exc}") from exc
+    with damage_as_format_error(""), zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+        return _load_from_zip(zf, max_uncompressed=_MAX_UNCOMPRESSED_BYTES)

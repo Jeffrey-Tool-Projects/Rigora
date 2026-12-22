@@ -208,10 +208,11 @@ def test_snap_threshold_is_passed_as_int(host, pet):
     assert isinstance(pet.calls[0][1], int)
 
 
-def test_size_change_needs_an_existing_pet(qapp, pet):
+def test_size_change_does_not_create_the_pet_but_is_saved(qapp, pet):
     without = _Host(None)
     without._on_size_changed("large")
     assert without.ensured == 0
+    assert pet_settings.load()["size_preset"] == "large"
     with_pet = _Host(pet)
     with_pet._on_size_changed("large")
     assert with_pet.ensured == 0
@@ -331,6 +332,15 @@ def test_an_empty_hotkey_edit_is_ignored(host):
     assert not pet_settings.load().get("hotkeys")
 
 
+def test_an_unusable_key_is_put_back_and_explained(host, pet):
+    edit = QKeySequenceEdit(QKeySequence("Ctrl+K, Ctrl+P"))
+    host._on_hotkey_edited(ACTION_SPEAK_NOW, edit)
+    assert edit.keySequence().toString() == QKeySequence(
+        DEFAULT_HOTKEY_BINDINGS[ACTION_SPEAK_NOW]).toString()
+    assert "cannot be a global hotkey" in host._status.text()
+    assert not pet_settings.load()["hotkeys"]
+
+
 def test_a_saved_hotkey_restarts_a_running_listener(host, pet):
     pet.hotkeys_on = True
     edit = QKeySequenceEdit(QKeySequence("Ctrl+Alt+F8"))
@@ -362,6 +372,9 @@ class _FakeOverlay(QObject):
     visibility_changed = Signal(bool)
     setting_changed = Signal(str, object)
 
+    def hotkeys_enabled(self):
+        return True
+
 
 def test_the_overlay_is_built_once_and_announced(qapp, monkeypatch):
     pet_settings.update(drivers={"auto_idle": False, "idle_motion": False, "auto_blink": True,
@@ -379,10 +392,11 @@ def test_the_overlay_is_built_once_and_announced(qapp, monkeypatch):
     assert PetWorkspace._ensure_pet_window(host) is window
     assert emitted == [window]
     assert seen == [("drivers", {"auto_idle": False, "idle_motion": False, "auto_blink": True,
-                                 "drag_track": False, "mouse_gaze": False})]
+                                 "drag_track": False, "mouse_gaze": False}),
+                    ("hotkeys_enabled", True)]
     window.visibility_changed.emit(True)
     window.setting_changed.emit("opacity", 0.5)
-    assert seen[1:] == [("visible", True), ("opacity", 0.5)]
+    assert seen[2:] == [("visible", True), ("opacity", 0.5)]
 
 
 def test_reapply_ticks_only_saved_drivers(host):
@@ -430,9 +444,13 @@ def test_restore_reloads_the_rig_silently(qapp, tmp_path, loaded, on_launch, sho
 
 
 def test_tray_and_pet_window_accessors(host, pet):
-    tray = object()
+    pet_settings.update(click_through=True)
+    pet.isVisible = lambda: True
+    synced = []
+    tray = SimpleNamespace(sync_visibility=synced.append, sync_click_through=synced.append)
     host.attach_tray(tray)
     assert host._tray is tray
+    assert synced == [True, True]       # what was restored before the tray existed
     assert host.pet_window() is pet
 
 

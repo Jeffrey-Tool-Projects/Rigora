@@ -13,6 +13,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 
+from rigora.i18n.language_wrapper import language_wrapper
 from rigora.puppet.motion_picker import pick_random_motion_in_group
 
 DROP_MOTION_GROUP: str = "Drop"
@@ -102,15 +103,20 @@ class PetPlaybackMixin:
         string :func:`classify_drop_paths` produces so callers (and
         tests) can verify which branch ran. Side effects:
 
-        * ``"puppet"`` → loads the rig and emits ``hit_triggered("")``.
+        * ``"puppet"`` → loads the rig and emits ``hit_triggered("")``, or
+          says that it could not be loaded.
         * ``"other"``  → plays the Drop motion group + a greeting.
         * ``"none"``   → no-op.
         """
         kind, target = classify_drop_paths(paths)
+        if kind == "puppet" and not self.load_puppet_file(target):
+            self._show_speech(language_wrapper.language_word_dict.get(
+                "desktop_pet_load_failed", "Failed to load {path}").format(path=target.name))
+            return kind
+        # After the load, so a rule's motions are those of the new rig.
         if kind in ("puppet", "other") and getattr(self, "_behavior_timers", None) is not None:
             self.fire_behavior("drop:puppet" if kind == "puppet" else "drop:file")
-        if kind == "puppet" and target is not None:
-            self.load_puppet_file(target)
+        if kind == "puppet":
             self.hit_triggered.emit("")
         elif kind == "other":
             self.play_random_motion_in_group(DROP_MOTION_GROUP)

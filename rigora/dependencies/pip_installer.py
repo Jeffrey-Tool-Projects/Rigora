@@ -41,6 +41,7 @@ from rigora.system.app_paths import (
 )
 # The embedded-Python download, the workers and the dialog live in sibling
 # modules; their names stay importable here for callers, plugins and tests.
+from rigora.dependencies.live_process import _PROCESS_TIMEOUT_MSG
 from rigora.dependencies.pip_embed_python import (
     _EMBED_PYTHON_SHA256,
     _EMBED_PYTHON_URL,
@@ -50,7 +51,6 @@ from rigora.dependencies.pip_embed_python import (
     _PIP_WHEEL_SHA256,
     _PIP_WHEEL_URL,
     _PIP_WHEEL_VERSION,
-    _PROCESS_TIMEOUT_MSG,
     _PTH_NAME_RE,
     _UA_HEADERS,
     _USER_AGENT,
@@ -252,6 +252,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "pip_downloading_python":
             "No Python found. Downloading portable Python automatically...",
         "pip_searching_python": "Searching for Python interpreter...",
+        "pip_python_ready": "Portable Python ready: {path}",
+        "pip_download_failed": "Failed to download Python: {error}",
+        "pip_using_python": "Using Python: {path}",
+        "pip_error": "Error: {error}",
     },
     "Traditional_Chinese": {
         "pip_install_title": "安裝依賴套件",
@@ -269,6 +273,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "pip_downloading_python":
             "找不到 Python，正在自動下載可攜式 Python...",
         "pip_searching_python": "正在搜尋 Python 直譯器...",
+        "pip_python_ready": "可攜式 Python 已就緒：{path}",
+        "pip_download_failed": "下載 Python 失敗：{error}",
+        "pip_using_python": "使用的 Python：{path}",
+        "pip_error": "錯誤：{error}",
     },
     "Chinese": {
         "pip_install_title": "安装依赖包",
@@ -286,6 +294,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "pip_downloading_python":
             "找不到 Python，正在自动下载便携版 Python...",
         "pip_searching_python": "正在搜索 Python 解释器...",
+        "pip_python_ready": "便携版 Python 已就绪：{path}",
+        "pip_download_failed": "下载 Python 失败：{error}",
+        "pip_using_python": "使用的 Python：{path}",
+        "pip_error": "错误：{error}",
     },
     "Japanese": {
         "pip_install_title": "依存パッケージのインストール",
@@ -304,6 +316,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "pip_downloading_python":
             "Python が見つかりません。ポータブル Python を自動ダウンロード中...",
         "pip_searching_python": "Python インタープリターを検索中...",
+        "pip_python_ready": "ポータブル Python の準備ができました：{path}",
+        "pip_download_failed": "Python のダウンロードに失敗しました：{error}",
+        "pip_using_python": "使用する Python：{path}",
+        "pip_error": "エラー：{error}",
     },
     "Korean": {
         "pip_install_title": "의존성 패키지 설치",
@@ -322,6 +338,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "pip_downloading_python":
             "Python을 찾을 수 없습니다. 포터블 Python을 자동 다운로드 중...",
         "pip_searching_python": "Python 인터프리터를 검색 중...",
+        "pip_python_ready": "포터블 Python 준비 완료: {path}",
+        "pip_download_failed": "Python 다운로드 실패: {error}",
+        "pip_using_python": "사용할 Python: {path}",
+        "pip_error": "오류: {error}",
     },
 }
 

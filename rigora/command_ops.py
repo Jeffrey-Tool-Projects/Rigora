@@ -48,15 +48,21 @@ def _existing_file(path: str, label: str = "path") -> Path:
     return candidate
 
 
+def ensure_absent(target: Path) -> None:
+    """Fail with ``output_exists`` rather than replace something already there."""
+    if target.exists():
+        raise CommandError("output_exists",
+                           f"{target} exists; pass overwrite to replace it", EXIT_OUTPUT_EXISTS)
+
+
 def _destination(path: str, overwrite: bool) -> Path:
     if not isinstance(path, str) or not path:
         raise CommandError("invalid_input", "destination must be a non-empty string")
     target = Path(path).expanduser()
     if not target.parent.exists():
         raise CommandError("not_found", f"destination folder {target.parent} does not exist")
-    if target.exists() and not overwrite:
-        raise CommandError("output_exists",
-                           f"{target} exists; pass overwrite to replace it", EXIT_OUTPUT_EXISTS)
+    if not overwrite:
+        ensure_absent(target)
     return target
 
 
@@ -245,10 +251,12 @@ def export_animation(path: str, destination: str, *, motion: str | None = None,
     and, for video, the ffmpeg encoder; both are reported when missing."""
     from rigora.puppet.offline_export import (
         DONE,
+        ExportCancelledError,
         ExportJob,
         ExportSettings,
         FrameSource,
         encoder_capabilities,
+        output_path,
         run_steps,
         validate_settings,
     )
@@ -271,10 +279,9 @@ def export_animation(path: str, destination: str, *, motion: str | None = None,
     problems = validate_settings(settings, source.duration)
     if problems:
         raise CommandError("invalid_input", "; ".join(problems))
-    target = Path(destination).expanduser()
-    if target.exists() and not overwrite:
-        raise CommandError("output_exists", f"{target} exists; pass overwrite to replace it",
-                           EXIT_OUTPUT_EXISTS)
+    target = output_path(Path(destination).expanduser(), format)
+    if not overwrite:
+        ensure_absent(target)
     if not gl_available():
         raise CommandError("capability_missing",
                            "rendering needs a native OpenGL context (a desktop session)",
@@ -286,6 +293,8 @@ def export_animation(path: str, destination: str, *, motion: str | None = None,
         for frame in run_steps(job, renderer, cancelled=cancelled or (lambda: False)):
             if progress is not None:
                 progress(frame + 1, job.total)
+    except ExportCancelledError as exc:
+        raise CommandError("cancelled", "cancelled", EXIT_CANCELLED) from exc
     finally:
         renderer.close()
     job.state = DONE

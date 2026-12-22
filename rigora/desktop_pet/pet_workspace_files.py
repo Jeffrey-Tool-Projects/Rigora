@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFileDialog
 
 from rigora.gui.file_filters import translated_filter
 from rigora.desktop_pet import settings as pet_settings
+from rigora.desktop_pet.pet_workspace_hotkeys import saved_hotkeys
 from rigora.desktop_pet.pet_workspace_toggles import _tr
 
 _PET_SCRIPT = "Pet script"
@@ -53,7 +54,7 @@ def _resolve_bundled_example() -> Path | None:
 def script_context(window) -> dict:
     """What the behavior checks need to know about this character's rig and keys."""
     document = window.document() if window is not None else None
-    context = {"hotkeys": dict(pet_settings.load().get("hotkeys") or {}),
+    context = {"hotkeys": saved_hotkeys(),
                "music_enabled": bool(window.music_rhythm_enabled()) if window else False}
     if document is not None:
         context.update(
@@ -199,11 +200,15 @@ class PetWorkspaceFilesMixin:
         )
         if not path:
             return
-        save_script(edited, path)
-        pet_settings.update(script_path=path)
-        window._script_engine.set_script(edited)   # noqa: SLF001
-        self._current_script_label.setText(self._format_script_label(path))
-        self._status.setText("")
+        try:
+            save_script(edited, path)
+        except OSError as exc:
+            self._status.setText(_tr("desktop_pet_script_save_failed",
+                                     "Could not save the script: {error}").format(error=exc))
+            return
+        # Loading it, rather than handing it over, also drops the actions the
+        # previous version still had waiting.
+        self.load_script(path)
 
     def _on_reset_script(self) -> None:
         """Drop the user script and revert to the built-in
@@ -213,7 +218,6 @@ class PetWorkspaceFilesMixin:
             self._pet_window.reset_script_to_default()
         # Whether or not we had a window, persist the empty path
         # so the next launch doesn't reload a stale script.
-        from rigora.desktop_pet import settings as _settings
-        _settings.update(script_path="")
+        pet_settings.update(script_path="")
         self._current_script_label.setText(self._format_script_label(""))
         self._status.setText("")

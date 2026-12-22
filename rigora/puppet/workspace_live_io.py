@@ -105,7 +105,9 @@ class PuppetLiveIOMixin:
         phase, detail = self._input_engine.mic_status()
         self._mic_supervisor.observe(phase, detail)
         mic_action = self._mic_supervisor.next_action(phase, True)
-        if mic_action in (ACT_START, ACT_SWITCH):
+        if mic_action == ACT_STOP:
+            self._input_engine.set_lipsync_enabled(False)   # the next tick starts it again
+        elif mic_action in (ACT_START, ACT_SWITCH):
             self._mic_supervisor.take_pending_device()
             self._restart_mic()
 
@@ -126,7 +128,12 @@ class PuppetLiveIOMixin:
                            "Microphone disconnected. Rigora will retry automatically.")
 
     def switch_camera(self, index: int) -> None:
-        """Change camera; a running capture stops, releases, then restarts."""
+        """Change camera; a running capture stops, releases, then restarts. Choosing
+        the camera already in use leaves it running."""
+        current = self._webcam.status()
+        if current.active and current.device == index \
+                and self._webcam_supervisor.pending_device is None:
+            return
         if self._webcam.can_configure():
             self._webcam.set_device(index)
         else:

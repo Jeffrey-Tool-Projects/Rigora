@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rigora.puppet.cubism_import_common import _read_json
+from rigora.puppet.cubism_import_common import _read_json, malformed_as_cubism_error
 from rigora.puppet.document import PhysicsParticle, PhysicsRig
 
 
+@malformed_as_cubism_error
 def load_physics3(path: str | Path) -> list[PhysicsRig]:
     """Parse a Cubism ``.physics3.json`` into a list of
     :class:`PhysicsRig`.

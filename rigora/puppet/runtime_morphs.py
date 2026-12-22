@@ -69,9 +69,11 @@ def apply_vertex_morphs(
         if side is None:
             continue
         deltas, t = side
-        n = min(deltas.shape[0], out.shape[0])
-        # Vectorised add — replaces the per-vertex Python loop.
-        out[:n] += deltas[:n] * t
+        if deltas.shape == out.shape:
+            out += deltas * t
+        else:   # a hand-written delta list that is short or long
+            n = min(deltas.shape[0], out.shape[0])
+            out[:n] += deltas[:n] * t
     return out
 
 

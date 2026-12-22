@@ -90,14 +90,10 @@ class ClickSfxPlayer(QObject):
     def set_paths(self, paths: dict[str, str]) -> None:
         """Replace the path mapping. Effects whose path was removed
         are torn down so they release the file handle; effects
-        whose path changed get their source URL refreshed on the
-        next :meth:`play`."""
-        self._paths = coerce_paths_map(paths)
-        # Drop effects that no longer have a configured path. The
-        # list() copy is deliberate — we mutate self._effects in
-        # the loop body, which iter() would refuse.
-        for event in list(self._effects.keys()):   # NOSONAR
-            if event not in self._paths:
+        whose path changed are rebuilt on the next :meth:`play`."""
+        previous, self._paths = self._paths, coerce_paths_map(paths)
+        for event, path in previous.items():
+            if self._paths.get(event) != path:
                 self._effects.pop(event, None)
 
     def paths(self) -> dict[str, str]:

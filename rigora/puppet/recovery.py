@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import io
 import json
+import logging
 import os
 from pathlib import Path
 from uuid import uuid4
@@ -12,7 +13,11 @@ import zipfile
 from rigora.puppet.document import PuppetDocument
 from rigora.puppet.document_io import load_puppet, to_zip_bytes
 from rigora.puppet.document_session import DocumentSession
+from rigora.puppet.format_values import DAMAGED_ARCHIVE_ERRORS
 from rigora.system.atomic_write import replace_atomically
+
+
+logger = logging.getLogger("rigora.puppet.recovery")
 
 
 def _lock(stream, *, release: bool = False) -> None:
@@ -98,7 +103,7 @@ class RecoveryStore:
                     raise ValueError("Invalid recovery source path")
                 load_puppet(path)
                 found.append(RecoveryCandidate(path, Path(source) if source else None))
-            except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+            except (OSError, *DAMAGED_ARCHIVE_ERRORS) as exc:
                 errors.append(f"{path.name}: {exc}")
 
     @staticmethod
@@ -106,6 +111,15 @@ class RecoveryStore:
         return load_puppet(candidate.archive)
 
     def close(self) -> None:
-        if not self._owner.closed:
-            _lock(self._owner, release=True)
-            self._owner.close()
+        """Release the store; its folder goes too unless it holds a recovery copy."""
+        if self._owner.closed:
+            return
+        _lock(self._owner, release=True)
+        self._owner.close()
+        if any(self.directory.glob("*.puppet")):
+            return
+        try:
+            (self.directory / "owner.lock").unlink(missing_ok=True)
+            self.directory.rmdir()
+        except OSError as exc:
+            logger.debug("recovery folder %s stays: %s", self.directory, exc)

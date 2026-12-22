@@ -7,9 +7,15 @@ and sweeps ``motions/`` for the ones the manifest forgot. Split out of
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
-from rigora.puppet.cubism_import import CubismBundle, load_motion3
+from rigora.puppet.cubism_import import (
+    CubismBundle,
+    CubismFormatError,
+    _load_motion_entry,
+    load_motion3,
+)
 from rigora.puppet.document import Motion
 
 # Same logger as the converter, so its records keep their source name.
@@ -30,19 +36,17 @@ def _load_referenced_motion(
     if not path.is_file():
         logger.info("motion %s missing — skipping", path)
         return None
-    stem = Path(file_ref).stem.removesuffix(".motion3")
-    motion = load_motion3(path, name=f"{group_name}/{stem}")
-    motion.group = str(group_name)
-    fade_in = entry.get("FadeInTime")
-    fade_out = entry.get("FadeOutTime")
-    if isinstance(fade_in, int | float):
-        motion.fade_in_duration = float(fade_in)
-    if isinstance(fade_out, int | float):
-        motion.fade_out_duration = float(fade_out)
-    sound_ref = entry.get("Sound")
-    if isinstance(sound_ref, str) and sound_ref:
-        motion.sound_path = str(base_dir / sound_ref)
-    return motion, path.resolve()
+    motion = _load_or_skip(path, lambda: _load_motion_entry(base_dir, group_name, entry))
+    return None if motion is None else (motion, path.resolve())
+
+
+def _load_or_skip(path: Path, load: Callable[[], Motion | None]) -> Motion | None:
+    """One unreadable motion must not cost the user the whole model."""
+    try:
+        return load()
+    except (CubismFormatError, OSError) as exc:
+        logger.warning("motion %s failed: %s", path, exc)
+        return None
 
 
 def _collect_manifest_motions(
@@ -52,8 +56,9 @@ def _collect_manifest_motions(
     resolves. Returns the set of resolved paths so the orphan-sweep
     can skip duplicates."""
     seen: set[Path] = set()
-    for group_name, entries in (file_refs.get("Motions") or {}).items():
-        for entry in entries or []:
+    groups = file_refs.get("Motions")
+    for group_name, entries in (groups if isinstance(groups, dict) else {}).items():
+        for entry in entries if isinstance(entries, list) else []:
             if not isinstance(entry, dict):
                 continue
             loaded = _load_referenced_motion(base_dir, group_name, entry)
@@ -79,7 +84,9 @@ def _collect_orphan_motions(
         if path.resolve() in already_seen:
             continue
         stem = path.stem.removesuffix(".motion3")
-        motion = load_motion3(path, name=stem)
+        motion = _load_or_skip(path, lambda p=path, n=stem: load_motion3(p, name=n))
+        if motion is None:
+            continue
         motion.group = "Idle"
         motion.fade_in_duration = 0.5
         motion.fade_out_duration = 0.5

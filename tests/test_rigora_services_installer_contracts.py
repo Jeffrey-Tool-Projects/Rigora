@@ -18,6 +18,7 @@ import pytest
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QDialog
 
+from rigora.dependencies import live_process
 from rigora.dependencies import pip_installer as pi
 from rigora.dependencies.status import status_registry
 
@@ -147,30 +148,12 @@ def test_install_worker_stops_when_interrupted(qapp, monkeypatch):
 
 def test_install_worker_stop_reaps_the_child(qapp, monkeypatch):
     reaped = []
-    monkeypatch.setattr(_owner(pi._InstallWorker), "terminate_process", reaped.append)
+    monkeypatch.setattr(live_process, "terminate_process", reaped.append)
     worker = pi._InstallWorker(["a"], "python.exe")
     worker._proc = "child"
     worker.stop()
     assert reaped == ["child"]
     worker.deleteLater()
-
-
-class _FakeProc:
-    def __init__(self, lines, *, time_out=False, returncode=0):
-        self.stdout = iter(lines)
-        self.returncode = returncode
-        self._time_out = time_out
-        self.waits = []
-        self.killed = False
-
-    def wait(self, timeout=None):
-        self.waits.append(timeout)
-        if self._time_out and len(self.waits) == 1:
-            raise subprocess.TimeoutExpired("pip", timeout)
-        return self.returncode
-
-    def kill(self):
-        self.killed = True
 
 
 @pytest.fixture
@@ -266,10 +249,10 @@ def test_install_worker_terminates_a_child_past_its_deadline(qapp, fake_popen):
 
 class _Resp:
     def __init__(self, data: bytes):
-        self._data = data
+        self._data = io.BytesIO(data)
 
-    def read(self) -> bytes:
-        return self._data
+    def read(self, size: int = -1) -> bytes:
+        return self._data.read(size)
 
     def __enter__(self):
         return self
@@ -368,24 +351,24 @@ def test_pth_patch_skips_names_outside_the_pattern(qapp, tmp_path):
 
 
 def test_download_worker_streams_output_and_honours_cwd(qapp, fake_popen):
-    fake_popen.proc = _FakeProc(["a\n", "b\n"], returncode=0)
+    fake_popen.proc = _InstallProc(["a\n", "b\n"])
     worker = pi._DownloadPythonWorker()
     logs = []
     worker.log.connect(logs.append)
     assert worker._run_with_live_output(["py"], cwd="d", timeout=9) == 0
-    assert logs == ["a", "b"] and worker._proc is fake_popen.proc
+    assert logs == ["a", "b"] and worker._proc is None
     ((_cmd, kwargs),) = fake_popen.calls
-    assert kwargs["cwd"] == "d" and fake_popen.proc.waits == [9]
+    assert kwargs["cwd"] == "d"
     worker.deleteLater()
 
 
-def test_download_worker_kills_a_timed_out_child(qapp, fake_popen):
-    fake_popen.proc = _FakeProc([], time_out=True)
+def test_download_worker_ends_a_silent_child_past_its_deadline(qapp, fake_popen):
+    fake_popen.proc = _InstallProc([], hang=True)
     worker = pi._DownloadPythonWorker()
     logs = []
     worker.log.connect(logs.append)
-    assert worker._run_with_live_output(["py"]) == -1
-    assert fake_popen.proc.killed and logs == ["Process timed out"]
+    assert worker._run_with_live_output(["py"], timeout=0.01) == -1
+    assert fake_popen.proc.terminated == 1 and logs == ["Process timed out"]
     worker.deleteLater()
 
 

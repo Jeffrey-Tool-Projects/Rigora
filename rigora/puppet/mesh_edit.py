@@ -7,9 +7,9 @@ Qt-free; the actual mouse handling lives in the canvas widget.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
-from rigora.puppet.document import Drawable, PuppetDocument
+from rigora.puppet.document import Drawable, PuppetDocument, forget_runtime_arrays
 
 _MORPH_SIDES = ("delta_at_min", "delta_at_max")
 
@@ -34,16 +34,6 @@ def find_vertex_at(
     return best_idx
 
 
-def _invalidate_rest_cache(drawable: Drawable) -> None:
-    """Drop runtime's memoised numpy rest-vertex cache after an edit.
-
-    ``runtime._rest_vertices_array`` caches ``drawable._np_rest_vertices`` and
-    never invalidates it, so a vertex edit was composed from the stale cache and
-    stayed invisible on any parameterised rig. Clear it so the next render
-    rebuilds from the mutated vertices."""
-    drawable._np_rest_vertices = None   # noqa: SLF001 — runtime's private cache
-
-
 def move_vertex(
     drawable: Drawable, index: int, x: float, y: float,
 ) -> bool:
@@ -52,7 +42,7 @@ def move_vertex(
     if index < 0 or index >= len(drawable.vertices):
         return False
     drawable.vertices[index] = (float(x), float(y))
-    _invalidate_rest_cache(drawable)
+    forget_runtime_arrays(drawable)
     return True
 
 
@@ -65,22 +55,25 @@ def delete_vertex(drawable: Drawable, index: int) -> bool:
     and vertex-morph deltas lose the same entry, so they stay aligned."""
     if index < 0 or index >= len(drawable.vertices):
         return False
-    remap_vertex_data(drawable, [i for i in range(len(drawable.vertices)) if i != index])
-    drawable.vertices.pop(index)
-    if index < len(drawable.uvs):
-        drawable.uvs.pop(index)
-    # Drop any triangle that used this vertex; shift remaining indices.
-    new_indices: list[int] = []
-    for tri_start in range(0, len(drawable.indices), 3):
-        tri = drawable.indices[tri_start:tri_start + 3]
-        if len(tri) != 3:
-            continue
-        if index in tri:
-            continue
-        new_indices.extend(i - 1 if i > index else i for i in tri)
-    drawable.indices = new_indices
-    _invalidate_rest_cache(drawable)
+    remove_vertices(drawable, {index})
     return True
+
+
+def remove_vertices(drawable: Drawable, gone: Collection[int]) -> None:
+    """Drop the vertices *gone* with every triangle that uses one; UVs, bone weights,
+    morph deltas and the remaining triangles follow the vertices that stay."""
+    keep = [i for i in range(len(drawable.vertices)) if i not in gone]
+    new_index = {old: new for new, old in enumerate(keep)}
+    remap_vertex_data(drawable, keep)
+    drawable.vertices = [drawable.vertices[i] for i in keep]
+    drawable.uvs = [drawable.uvs[i] for i in keep if i < len(drawable.uvs)]
+    indices: list[int] = []
+    for start in range(0, len(drawable.indices) - 2, 3):
+        triangle = drawable.indices[start:start + 3]
+        if all(i in new_index for i in triangle):
+            indices.extend(new_index[i] for i in triangle)
+    drawable.indices = indices
+    forget_runtime_arrays(drawable)
 
 
 def find_drawable_at(

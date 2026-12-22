@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from rigora.puppet.bone_weights import normalize_drawable_weights
-from rigora.puppet.document import Drawable, PuppetDocument
+from rigora.puppet.document import Drawable, PuppetDocument, forget_runtime_arrays
 from rigora.puppet.mesh_edit import remap_vertex_data
 from rigora.puppet.mesh_repair import repair_mesh
 
@@ -54,7 +54,7 @@ def _repair_drawable_mesh(drawable: Drawable, report: RigRepairReport) -> bool:
         return False
     remap_vertex_data(drawable, fixed.sources)
     drawable.vertices, drawable.indices, drawable.uvs = fixed.vertices, fixed.indices, fixed.uvs
-    drawable._np_rest_vertices = None   # noqa: SLF001 — runtime's private cache
+    forget_runtime_arrays(drawable)
     report.removed_degenerate += fixed.report.removed_degenerate
     report.dropped_out_of_range += fixed.report.dropped_out_of_range
     report.merged_vertices += fixed.report.merged_vertices

@@ -1,7 +1,9 @@
 import os
 import sys
 import time
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 import numpy as np
 import pytest
 from PIL import Image
@@ -336,6 +338,18 @@ def image_folder(tmp_path):
             img = img.convert("RGB")
         img.save(str(p), format=fmt)
     return str(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _fixed_archive_clock(monkeypatch):
+    """Give every archive written by a test the same entry dates.
+
+    Many tests compare the bytes of two saves to show that a document did not
+    change. Zip entries carry the time in steps of two seconds, so such a test
+    failed whenever a step fell between its two saves.
+    """
+    monkeypatch.setattr(zipfile, "time", SimpleNamespace(
+        time=lambda: 1_750_000_000.0, localtime=time.localtime))
 
 
 @pytest.fixture(autouse=True)

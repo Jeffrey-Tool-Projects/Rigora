@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from rigora.i18n.language_wrapper import language_wrapper
+from rigora.puppet.composition_dialog import number_text, select_text
 from rigora.puppet.document import PhysicsRig, PuppetDocument
 from rigora.puppet.physics_tools import (
     PresetStore,
@@ -41,6 +42,7 @@ from rigora.puppet.physics_tools import (
 )
 
 _COLUMNS = ("mass", "damping", "spring")
+_MAX_PARTICLES = 16
 _NEED_FALLBACK = {
     "output_clipped": "output clips at ±1 — a stiffer spring or a limit would help",
     "output_outside_parameter_range": "output leaves the output parameter's range",
@@ -62,10 +64,12 @@ class PhysicsDialog(QDialog):
         self.working = PuppetDocument(parameters=document.parameters,
                                       physics_rigs=deepcopy(document.physics_rigs))
         self._loading = False
+        self._shown: PhysicsRig | None = None
+        self._shown_state: tuple = ()
         layout = QHBoxLayout(self)
         left = QVBoxLayout()
         self.chains = QListWidget()
-        self.chains.currentTextChanged.connect(self._show_chain)
+        self.chains.currentTextChanged.connect(self._switch_chain)
         left.addWidget(self.chains)
         for label_key, fallback, slot in (
             ("puppet_physics_new", "New chain", self._new_chain),
@@ -95,7 +99,7 @@ class PhysicsDialog(QDialog):
         for box in self.gravity:
             gravity_row.addWidget(box)
         self.particle_count = QSpinBox()
-        self.particle_count.setRange(1, 16)
+        self.particle_count.setRange(1, _MAX_PARTICLES)
         self.particle_count.valueChanged.connect(self._resize_table)
         form.addRow(_tr("puppet_physics_input", "Input parameter"), self.input_box)
         form.addRow(_tr("puppet_physics_output", "Output parameter"), self.output_box)
@@ -135,6 +139,7 @@ class PhysicsDialog(QDialog):
     # ---- chain list ------------------------------------------------------
 
     def _refresh_list(self, select: str | None = None) -> None:
+        self._shown = None
         self.chains.clear()
         self.chains.addItems([rig.id for rig in self.working.physics_rigs])
         if self.chains.count():
@@ -147,21 +152,42 @@ class PhysicsDialog(QDialog):
             return None
         return next((r for r in self.working.physics_rigs if r.id == item.text()), None)
 
-    def _show_chain(self, _rig_id: str) -> None:
-        rig = self.current_rig()
+    def _switch_chain(self, _rig_id: str) -> None:
+        """Keep the edits of the chain being left; stay there when they are invalid."""
+        left = self._shown
+        if left is not None and not self._store(left):
+            ids = [rig.id for rig in self.working.physics_rigs]
+            self.chains.blockSignals(True)
+            self.chains.setCurrentRow(ids.index(left.id))
+            self.chains.blockSignals(False)
+            return
+        self._show_chain()
+
+    def _editor_state(self) -> tuple:
+        cells = [self.table.item(row, column) for row in range(self.table.rowCount())
+                 for column in range(len(_COLUMNS))]
+        return (self.input_box.currentText(), self.output_box.currentText(),
+                *(box.value() for box in self.gravity),
+                *(cell.text() if cell is not None else "" for cell in cells))
+
+    def _show_chain(self) -> None:
+        rig = self._shown = self.current_rig()
         if rig is None:
             return
         self._loading = True
-        self.input_box.setCurrentText(rig.input_param)
-        self.output_box.setCurrentText(rig.output_param)
+        select_text(self.input_box, rig.input_param)
+        select_text(self.output_box, rig.output_param)
         for box, value in zip(self.gravity, rig.gravity, strict=True):
             box.setValue(float(value))
+        self.particle_count.setMaximum(max(_MAX_PARTICLES, len(rig.chain)))
         self.particle_count.setValue(len(rig.chain))
         self.table.setRowCount(len(rig.chain))
         for row, particle in enumerate(rig.chain):
             for column, name in enumerate(_COLUMNS):
-                self.table.setItem(row, column, QTableWidgetItem(f"{getattr(particle, name):g}"))
+                self.table.setItem(row, column, QTableWidgetItem(
+                    number_text(getattr(particle, name))))
         self._loading = False
+        self._shown_state = self._editor_state()
         problems = validate_rig(self.working, rig) + rig_warnings(self.working, rig)
         self.message.setText("\n".join(problems))
 
@@ -195,19 +221,33 @@ class PhysicsDialog(QDialog):
     def store_current(self) -> bool:
         """Write the editor fields back into the selected working chain."""
         rig = self.current_rig()
-        if rig is None:
-            return False
-        try:
-            upsert_rig(self.working, rig.id, input_param=self.input_box.currentText(),
-                       output_param=self.output_box.currentText(), chain=self._chain_spec(),
-                       gravity=(self.gravity[0].value(), self.gravity[1].value()))
-        except ValueError as exc:
-            self.message.setText(str(exc))
+        if rig is None or not self._store(rig):
             return False
         self.message.setText(_tr("puppet_physics_stored", "Chain updated."))
         return True
 
+    def _store(self, rig: PhysicsRig) -> bool:
+        """Write the fields into ``rig`` when the user changed any: they show
+        rounded gravity, and a chain that came with problems can stay as it is."""
+        state = self._editor_state()
+        if state == self._shown_state:
+            return True
+        gravity = tuple(old if box.value() == shown else box.value() for old, box, shown
+                        in zip(rig.gravity, self.gravity, self._shown_state[2:4], strict=True))
+        try:
+            self._shown = upsert_rig(
+                self.working, rig.id, input_param=self.input_box.currentText(),
+                output_param=self.output_box.currentText(), chain=self._chain_spec(),
+                gravity=gravity)
+        except ValueError as exc:
+            self.message.setText(str(exc))
+            return False
+        self._shown_state = state
+        return True
+
     def _new_chain(self) -> None:
+        if self._shown is not None and not self._store(self._shown):
+            return
         names = [p.id for p in self.working.parameters]
         taken = {r.output_param for r in self.working.physics_rigs}
         free = [n for n in names if n not in taken]
@@ -240,7 +280,7 @@ class PhysicsDialog(QDialog):
         except ValueError as exc:
             self.message.setText(str(exc))
             return
-        self._show_chain(rig.id)
+        self._show_chain()
 
     def _save_preset(self) -> None:
         rig = self.current_rig()

@@ -36,7 +36,7 @@ def _populate_metadata(doc: PuppetDocument, manifest: dict) -> None:
 
 def _check_version(manifest: dict) -> None:
     version = manifest.get("version")
-    if version == SCHEMA_VERSION and not isinstance(version, bool):   # JSON true == 1 in Python
+    if type(version) is int and version == SCHEMA_VERSION:   # 1.0 and true equal 1 in Python
         return
     if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION:
         raise PuppetFormatError(

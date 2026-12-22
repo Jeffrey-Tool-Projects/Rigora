@@ -11,13 +11,16 @@ same job rather than running the command again.
 from __future__ import annotations
 
 import json
+import logging
 import sys
-from io import TextIOWrapper
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 from rigora.command_ops import CommandError
-from rigora.command_registry import COMMANDS
+from rigora.command_registry import COMMANDS, argument_problems, run
 from rigora.puppet.schema_check import validate
+
+logger = logging.getLogger("Rigora.mcp")
 
 _JOB_TOOLS = {
     "job_start": {
@@ -59,8 +62,7 @@ def _run_job_tool(name: str, arguments: dict) -> dict:
     if name == "job_start":
         command = arguments["command"]
         inner = arguments.get("arguments", {})
-        problems = validate(inner, {**COMMANDS[command]["input_schema"],
-                                    "additionalProperties": False})
+        problems = argument_problems(command, inner)
         if problems:
             raise CommandError("invalid_input", "; ".join(problems))
         return manager.start(command, inner, arguments.get("request_id"))
@@ -71,6 +73,7 @@ def _run_job_tool(name: str, arguments: dict) -> dict:
 def _error_result(error: CommandError) -> dict:
     return {"content": [{"type": "text", "text": str(error)}],
             "structuredContent": {"error": error.to_dict()}, "isError": True}
+
 
 PROTOCOL_VERSION = "2025-03-26"
 
@@ -85,17 +88,16 @@ def _invoke(params: dict) -> dict:
     name = params.get("name")
     if not isinstance(name, str) or (name not in COMMANDS and name not in _JOB_TOOLS):
         raise RequestError(-32602, "Unknown tool name")
-    command = COMMANDS.get(name) or _JOB_TOOLS[name]
     arguments = params.get("arguments", {})
-    schema = {**command["input_schema"], "additionalProperties": False}
-    problems = validate(arguments, schema)
+    if name in _JOB_TOOLS:
+        problems = validate(arguments, {**_JOB_TOOLS[name]["input_schema"],
+                                        "additionalProperties": False})
+    else:
+        problems = argument_problems(name, arguments)
     if problems:
         raise RequestError(-32602, "; ".join(problems))
     try:
-        if name in _JOB_TOOLS:
-            value = _run_job_tool(name, arguments)
-        else:
-            value = command["handler"](**arguments)
+        value = _run_job_tool(name, arguments) if name in _JOB_TOOLS else run(name, arguments)
     except CommandError as error:
         return _error_result(error)
     except (OSError, ValueError) as error:
@@ -107,12 +109,19 @@ def _invoke(params: dict) -> dict:
     }
 
 
+def _package_version() -> str:
+    try:
+        return version("rigora")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 def _dispatch(method: str, params: dict) -> dict:
     if method == "initialize":
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "rigora", "version": "0.1.1"},
+            "serverInfo": {"name": "rigora", "version": _package_version()},
         }
     if method == "ping":
         return {}
@@ -132,47 +141,62 @@ def _dispatch(method: str, params: dict) -> dict:
     raise RequestError(-32601, "Method not found")
 
 
-def handle_message(message: Any) -> dict | None:
+def handle_message(message: Any) -> dict | list | None:
+    """The reply to one request or batch; ``None`` when nothing is to be sent."""
+    if isinstance(message, list) and message:
+        replies = [reply for item in message if (reply := _handle_one(item)) is not None]
+        return replies or None
+    return _handle_one(message)
+
+
+def _handle_one(message: Any) -> dict | None:
     msg_id = message.get("id") if isinstance(message, dict) else None
     try:
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
             raise RequestError(-32600, "Invalid Request")
         if not isinstance(message.get("method"), str):
             raise RequestError(-32600, "method must be a string")
-        params = message.get("params", {})
-        if not isinstance(params, dict):
-            raise RequestError(-32602, "params must be an object")
         if "id" not in message:
-            return None
+            return None            # a notification is never answered, not even with an error
         if isinstance(msg_id, bool) or not isinstance(msg_id, (str, int, type(None))):
             msg_id = None
             raise RequestError(-32600, "Invalid request id")
-        result = _dispatch(message["method"], params)
-        return {"jsonrpc": "2.0", "id": msg_id, "result": result}
+        params = message.get("params", {})
+        if not isinstance(params, dict):
+            raise RequestError(-32602, "params must be an object")
+        return {"jsonrpc": "2.0", "id": msg_id, "result": _dispatch(message["method"], params)}
     except RequestError as error:
-        return {
-            "jsonrpc": "2.0",
-            "id": msg_id,
-            "error": {"code": error.code, "message": str(error)},
-        }
+        return _error_reply(msg_id, error.code, str(error))
+    except Exception:   # noqa: BLE001 - one failed call must not end the session
+        logger.exception("request failed")
+        return _error_reply(msg_id, -32603, "Internal error")
+
+
+def _error_reply(msg_id: Any, code: int, message: str) -> dict:
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+
+
+def _reply_to_line(line: bytes) -> dict | list | None:
+    try:
+        # ValueError covers bad UTF-8, bad JSON and absurdly long integers.
+        message = json.loads(line.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return _error_reply(None, -32700, "Parse error")
+    return handle_message(message)
 
 
 def main() -> int:
-    # MCP stdio is UTF-8 even when the host's redirected streams use a locale codec.
-    for stream in (sys.stdin, sys.stdout):
-        if isinstance(stream, TextIOWrapper):
-            stream.reconfigure(encoding="utf-8")
-    for line in sys.stdin:
-        try:
-            response = handle_message(json.loads(line))
-        except json.JSONDecodeError:
-            response = {
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {"code": -32700, "message": "Parse error"},
-            }
-        if response is not None:
-            print(json.dumps(response, ensure_ascii=False), flush=True)
+    """Serve requests, one JSON message per line, until standard input closes."""
+    # MCP stdio is UTF-8 whatever the locale. Reading bytes keeps one undecodable line
+    # from ending the session; ASCII-only replies can carry any string back.
+    try:
+        for line in sys.stdin.buffer:
+            response = _reply_to_line(line)
+            if response is not None:
+                print(json.dumps(response), flush=True)
+    finally:
+        if _jobs is not None:
+            _jobs.close()
     return 0
 
 

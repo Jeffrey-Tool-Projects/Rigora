@@ -22,3 +22,17 @@ def test_keeps_aspect_and_centres(doc, target, expected):
 @pytest.mark.parametrize("doc", [(0, 100), (100, 0), (-5, 10), (0, 0)])
 def test_empty_document_has_no_fit(doc):
     assert _fit_scale_and_pan(doc, 100, 100) is None
+
+
+@pytest.mark.parametrize("ratio", [1.0, 1.25, 1.5, 2.0])
+def test_the_view_fits_the_widget_at_any_display_scaling(ratio):
+    """The projection and the pointer use widget units, so the fit must as well."""
+    from types import SimpleNamespace
+
+    from rigora.puppet.canvas_view import PuppetCanvasViewMixin
+    view = SimpleNamespace(_user_view_locked=False, _document=SimpleNamespace(size=(1000, 2000)),
+                           width=lambda: 400, height=lambda: 400,
+                           devicePixelRatioF=lambda: ratio)
+    PuppetCanvasViewMixin._maybe_refit_view(view)
+    assert view._zoom == pytest.approx(400 / 2000 * 0.95)
+    assert PuppetCanvasViewMixin._screen_to_image(view, 200, 200) == pytest.approx((500, 1000))

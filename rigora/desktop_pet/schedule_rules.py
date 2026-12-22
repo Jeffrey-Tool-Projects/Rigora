@@ -60,7 +60,7 @@ def rule_allows(rule: ScheduleRule | None, when: datetime) -> bool:
 def _coerce_hour(value: Any) -> int | None:
     try:
         hour = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return hour if 0 <= hour <= _MAX_HOUR else None
 
@@ -71,7 +71,7 @@ def _coerce_weekdays(value: Any) -> list[int] | None:
     days = sorted({
         int(d) for d in value
         if isinstance(d, int | float) and not isinstance(d, bool)
-        and 0 <= int(d) <= _MAX_WEEKDAY
+        and 0 <= d <= _MAX_WEEKDAY
     })
     return days or None
 

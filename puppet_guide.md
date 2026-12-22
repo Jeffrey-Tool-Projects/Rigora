@@ -127,8 +127,9 @@ in named profiles (one per room or desk, say):
   pose becomes each parameter's default, so a slightly turned head no
   longer reads as "looking away".
 - **Return to neutral after** / **Return duration** — when your face
-  leaves the frame, the rig waits this long and then eases back to its
-  rest pose instead of freezing mid-expression.
+  leaves the frame, or the camera is switched off or unplugged, the rig
+  waits this long and then eases back to its rest pose instead of
+  freezing mid-expression.
 - **Microphone gain**, **Microphone noise gate** and **Lip-sync
   smoothing** tune mic lip-sync; the gate keeps room noise from
   twitching the mouth.
@@ -140,11 +141,11 @@ When several inputs drive the same parameter, one of them controls it
 at a time. A higher source takes over at once; a lower one waits until
 the owner has stopped writing for a quarter of a second (a second for
 a slider you dragged). The order is: slider you are dragging → VTS
-plug-in → playing motion → webcam → microphone → auto-blink → mouse →
-idle. So a playing motion wins over the webcam, and webcam eye tracking
-suppresses auto-blink. **Live > Input sources…** shows, for every
-parameter, which source controls it right now and which expressions
-are layered on top.
+plug-in → playing motion → webcam → microphone → auto-blink → music
+rhythm (desktop pets) → mouse → idle. So a playing motion wins over
+the webcam, and webcam eye tracking suppresses auto-blink. **Live >
+Input sources…** shows, for every parameter, which source controls it
+right now and which expressions are layered on top.
 
 **Output > VTS API** adds one more input: it opens a small VTube
 Studio Public API server on `ws://127.0.0.1:8001` (this machine
@@ -374,10 +375,10 @@ post-hoc.
    track's keys: time runs left to right over the motion's
    duration, and the value axis spans the parameter's own range
    (−1 to 1 when the rig doesn't define the parameter).
-3. Drag a yellow point to move a key in time and value. On
+3. Drag a yellow point to move a key in time and value. It stays
+   between its neighbours, and other selected keys move with it. On
    `cubic-bezier` segments, drag the purple handles to shape the
-   curve. Each segment is drawn as a straight line between its
-   keys.
+   curve. The curve is drawn the way it plays.
 4. **Ease** reshapes every segment of the shown track: pick an
    easing such as `ease-in-out-sine` and press **Apply to Track**.
    The keys stay where they are; `elastic` and `bounce` become 16
@@ -440,7 +441,7 @@ head across a 2D grid — are read from `parameter_blends` in
 | **Output > Capture frame…** | Single PNG of the current frame on a transparent background. Used for thumbnails / static portraits. |
 | **Output > Record…** | Pick a GIF / WebM / MP4 file, then frames are written at 30 fps via `imageio` until you toggle it off; the codec follows the file extension. The toolbar button is the same toggle. |
 | **Output > Export all motions…** | Pick a folder and a container (`.mp4`, `.gif` or `.webm`); every motion plays from its start and is recorded for its duration into `<motion-name>.<ext>`. Useful for batch-producing reaction clips, idle loops, etc. |
-| **Output > Export animation…** | Render one motion or composition offline, frame by frame, independent of the screen's refresh rate. Choose a PNG sequence, GIF, MP4 or WebM, the size, frame rate, time range, transparency (PNG and WebM keep alpha) and a physics warm-up so hair has settled by the first frame. Video can carry the motion's sound. Exports wait in a queue that shows progress per job; a cancelled or failed export leaves no partial file, and **Retry** runs it again. An existing file is kept unless you choose to overwrite or rename. |
+| **Output > Export animation…** | Render one motion or composition offline, frame by frame, independent of the screen's refresh rate. Choose a PNG sequence, GIF, MP4 or WebM, the size, frame rate, time range, transparency (a PNG sequence keeps full alpha, a GIF fully transparent pixels only; MP4 and WebM need an opaque background) and a physics warm-up so hair has settled by the first frame. Video can carry the motion's sound. Exports wait in a queue that shows progress per job; a cancelled or failed export leaves no partial file, and **Retry** runs it again. An existing file is kept unless you choose to overwrite or rename; overwriting a PNG sequence replaces its `frame_NNNNN.png` files and leaves anything else in the folder alone. |
 
 Recording uses the same **character-only off-screen render** as
 the streaming outputs, so you don't have to crop the chrome out
@@ -756,7 +757,8 @@ Every edit is one Undo step.
 ### Organising deformers and parameters
 
 The **Bones** dock lists deformers as a tree. Search by name, drag a row onto
-another to change its parent (or onto empty space to detach it), move rows
+another to change its parent (between two rows to place it next to them, or
+onto empty space to detach it), move rows
 with **Up** / **Down**, **Lock** a deformer so it cannot be reparented or
 reordered, and **Hide** it from the list (**Show hidden** brings hidden rows back). A parent cycle is
 shown as a warning naming the deformers involved.

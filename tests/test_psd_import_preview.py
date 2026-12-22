@@ -165,3 +165,38 @@ def test_fill_opacity_block_is_read(tmp_path):
     path = tmp_path / "fill.psd"
     save_psd_stack(path, SIZE, [_layer("a", extra=((b"iOpa", struct.pack(">B", 64)),))])
     assert load_psd(path).layers()[0].fill_opacity == pytest.approx(64 / 255)
+
+
+def _opaque(size=(8, 8)):
+    image = np.zeros((size[1], size[0], 4), dtype=np.uint8)
+    image[..., 3] = 255
+    return image
+
+
+@pytest.mark.parametrize("extra,clip", [((), None), (((b"curv", b"\0\0"),), "body"),
+                                         (((b"SoCo", b"\0\0"),), "body")])
+def test_a_layer_clipped_to_an_empty_layer_is_not_clipped_to_the_next(tmp_path, extra, clip):
+    path = tmp_path / "a.psd"
+    empty = FixtureLayer("tears_base", np.zeros((0, 0, 4), dtype=np.uint8), extra=extra)
+    save_psd_stack(path, (8, 8), [FixtureLayer("body", _opaque()), empty,
+                                  FixtureLayer("tears", _opaque(), clipping=True)])
+    layer = plan_psd_import(path).preview.layers[-1]
+    assert layer.clip_mask == clip
+    assert layer.status == ("import" if clip else "clip_base_missing")
+
+
+def test_a_group_with_a_blank_name_keeps_its_visibility(tmp_path):
+    path = tmp_path / "a.psd"
+    save_psd_stack(path, (8, 8), [FixtureLayer("body", _opaque()), GroupEnd(),
+                                  FixtureLayer("secret", _opaque()),
+                                  GroupHeader(" ", visible=False)])
+    part = plan_psd_import(path).build(enable_auto_rig=False).parts[0]
+    assert (part.id, part.visible, part.drawables) == ("Group", False, ["secret"])
+
+
+def test_an_enormous_declared_layer_is_refused_before_decoding(tmp_path):
+    from rigora.psd.layers import _check_decoded_size
+    record = {"bounds": (0, 0, 1, 2 ** 31 - 1), "section_type": None}
+    with pytest.raises(ValueError, match="limit"):
+        _check_decoded_size([record], 8, 8)
+    _check_decoded_size([{"bounds": (-5, -5, 20, 20), "section_type": None}], 8, 8)

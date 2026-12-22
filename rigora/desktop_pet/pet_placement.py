@@ -17,8 +17,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import QRect
 from PySide6.QtGui import QGuiApplication
 
+from rigora.desktop_pet import pet_screens
 from rigora.desktop_pet.edge_snap import (
     Rect,
     ScreenInfo,
@@ -68,33 +70,45 @@ def collect_screens() -> list[ScreenInfo]:   # pragma: no cover - Qt geometry
     return screens
 
 
-def current_screen_name(window: PetWindow) -> str:   # pragma: no cover - Qt geometry
-    """Name of the screen the pet's top-left currently sits on. Used
-    when persisting position so the next launch puts the pet back on
-    the same physical monitor."""
-    screen = (
-        QGuiApplication.screenAt(window.pos())
-        or QGuiApplication.primaryScreen()
-    )
-    return screen.name() if screen is not None else ""
+def screen_of(window: PetWindow):
+    """The Qt screen most of the pet is on; the primary when it is on none.
+
+    Its top-left corner does not decide: that corner is off the screen, or on
+    the next one, as soon as the pet hangs over an edge."""
+    frame = window.geometry()
+
+    def shared(screen) -> int:
+        area = screen.geometry().intersected(frame)
+        return max(0, area.width()) * max(0, area.height())
+
+    best = max(QGuiApplication.screens(), key=shared, default=None)
+    if best is None or shared(best) == 0:
+        return QGuiApplication.primaryScreen()
+    return best
 
 
-def screen_rect_for_detector(window: PetWindow):   # pragma: no cover - Qt geometry
-    """Full geometry of the pet's current screen, for the fullscreen
-    detector's per-monitor poll."""
-    screen = (
-        QGuiApplication.screenAt(window.pos())
-        or QGuiApplication.primaryScreen()
-    )
-    return screen.geometry() if screen is not None else None
+def placement_fields(window: PetWindow) -> dict:
+    """The settings that put the pet back where it is now, also after the
+    screen's resolution changed."""
+    frame = window.geometry()
+    return pet_screens.placement_fields(
+        Rect(frame.x(), frame.y(), frame.width(), frame.height()), collect_screens())
+
+
+def screen_rect_for_detector(window: PetWindow) -> QRect | None:
+    """The pet's current screen in physical pixels, which is what the
+    fullscreen detector's window rectangles use. Qt divides a screen's size,
+    but not its position, by the display scaling."""
+    screen = screen_of(window)
+    if screen is None:
+        return None
+    area, scale = screen.geometry(), screen.devicePixelRatio()
+    return QRect(area.x(), area.y(), round(area.width() * scale), round(area.height() * scale))
 
 
 def apply_edge_snap(window: PetWindow) -> None:   # pragma: no cover - Qt geometry
     """Snap the pet to the nearest screen edge within its threshold."""
-    screen = (
-        QGuiApplication.screenAt(window.pos())
-        or QGuiApplication.primaryScreen()
-    )
+    screen = screen_of(window)
     if screen is None:
         return
     avail = screen.availableGeometry()

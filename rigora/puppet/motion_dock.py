@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QDockWidget,
@@ -36,18 +36,25 @@ if TYPE_CHECKING:
 
 
 _SCRUB_STEPS: int = 1000
+_PLAYHEAD_INTERVAL_MS: int = 50
 
 
 class MotionDock(QDockWidget):
     """Lists motions on the current document and drives a MotionPlayer."""
 
     motion_picked = Signal(str)
+    motion_edited = Signal()
+    """The user changed the bound motion itself (its loop flag)."""
 
     def __init__(self, canvas: PuppetCanvas, parent=None):
         lang = language_wrapper.language_word_dict
         super().__init__(lang.get("puppet_motions_dock", "Motions"), parent)
         self._canvas = canvas
         self._player = MotionPlayer(canvas, self)
+        self._document = canvas.document()
+        self._playhead_timer = QTimer(self)
+        self._playhead_timer.setInterval(_PLAYHEAD_INTERVAL_MS)
+        self._playhead_timer.timeout.connect(self._show_playhead)
         self._inner = QWidget()
         layout = QVBoxLayout(self._inner)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -104,6 +111,7 @@ class MotionDock(QDockWidget):
     def _rebuild_motions(self) -> None:
         self._list.clear()
         document = self._canvas.document()
+        self._follow_document(document)
         if document is None or not document.motions:
             placeholder = QListWidgetItem(
                 language_wrapper.language_word_dict.get(
@@ -112,7 +120,6 @@ class MotionDock(QDockWidget):
             )
             placeholder.setFlags(placeholder.flags() & ~Qt.ItemFlag.ItemIsEnabled)
             self._list.addItem(placeholder)
-            self._player.set_motion(None)
             return
         for motion in document.motions:
             item = QListWidgetItem(motion.name)
@@ -122,6 +129,20 @@ class MotionDock(QDockWidget):
                 inputs = ", ".join((motion.take or {}).get("inputs") or [])
                 item.setToolTip(f"{label}\n{inputs}" if inputs else label)
             self._list.addItem(item)
+
+    def _follow_document(self, document) -> None:
+        """Keep the player on the motion the document now holds. Undo swaps
+        every motion for a copy; another document has none of the old ones."""
+        same, self._document = document is self._document, document
+        current = self._player.motion()
+        motions = document.motions if document is not None else []
+        if current is None or any(motion is current for motion in motions):
+            return
+        match = next((m for m in motions if m.name == current.name), None) if same else None
+        if match is not None:
+            self._player.rebind(match)
+        else:
+            self._player.set_motion(None)
 
     def _build_controls(self) -> QWidget:
         lang = language_wrapper.language_word_dict
@@ -144,7 +165,7 @@ class MotionDock(QDockWidget):
 
         self._loop_box = QCheckBox(lang.get("puppet_loop", "Loop"))
         self._loop_box.setChecked(self._player.loop())
-        self._loop_box.toggled.connect(self._player.set_loop)
+        self._loop_box.toggled.connect(self._on_loop_toggled)
         row.addWidget(self._loop_box)
 
         return wrapper
@@ -160,13 +181,11 @@ class MotionDock(QDockWidget):
         self._activate_motion(item.text())
         self._player.play()
 
-    def _on_item_double_clicked(self, item: QListWidgetItem) -> None:
-        """Double-click runs the same path as single-click. Kept for
-        users with muscle memory from the old behaviour."""
-        if not (item.flags() & Qt.ItemFlag.ItemIsEnabled):
-            return
-        self._activate_motion(item.text())
-        self._player.play()
+    _on_item_double_clicked = _on_item_clicked      # the old gesture still works
+
+    def _on_loop_toggled(self, loop: bool) -> None:
+        self._player.set_loop(loop)
+        self.motion_edited.emit()
 
     def _activate_motion(self, name: str) -> None:
         document = self._canvas.document()
@@ -199,10 +218,18 @@ class MotionDock(QDockWidget):
         playing = self._player.is_playing()
         self._play_btn.setEnabled(not playing)
         self._pause_btn.setEnabled(playing)
-        elapsed = self._player.elapsed()
-        duration = self._player.duration()
+        if not playing:
+            self._playhead_timer.stop()
+        elif not self._playhead_timer.isActive():
+            self._playhead_timer.start()    # the player reports steps, not every frame
+        self._show_playhead()
+
+    def _show_playhead(self) -> None:
+        elapsed, duration = self._player.elapsed(), self._player.duration()
+        if self._player.loop() and elapsed > duration > 0:
+            elapsed %= duration
         self._time_label.setText(f"{elapsed:.2f} / {duration:.2f} s")
-        if duration > 0:
+        if duration > 0 and not self._scrub.isSliderDown():
             self._scrub.blockSignals(True)
             self._scrub.setValue(int(elapsed / duration * _SCRUB_STEPS))
             self._scrub.blockSignals(False)

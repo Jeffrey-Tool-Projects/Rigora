@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass
 
 from rigora.desktop_pet import settings as pet_settings
+from rigora.i18n.language_wrapper import language_wrapper
 from rigora.system.settings import user_setting_dict
 
 LAYOUTS_KEY = "desktop_pet_layouts"
@@ -55,7 +56,9 @@ def characters() -> list[Character]:
 
 
 def _default_name(pet_id: str) -> str:
-    return "Main character" if pet_id == pet_settings.DEFAULT_PET_ID else pet_id
+    if pet_id != pet_settings.DEFAULT_PET_ID:
+        return pet_id
+    return language_wrapper.language_word_dict.get("desktop_pet_main_character", "Main character")
 
 
 def _new_id(name: str) -> str:

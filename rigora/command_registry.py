@@ -1,7 +1,11 @@
-"""Shared operation descriptors for CLI and MCP."""
+"""Shared operation descriptors for CLI and MCP, and the one way both run them."""
+
+from typing import Any
 
 from rigora import command_ops
-from rigora.commands import puppet_from_png, puppet_inspect, puppet_validate, puppet_schema
+from rigora.command_ops import CommandError
+from rigora.commands import puppet_from_png, puppet_inspect, puppet_schema, puppet_validate
+from rigora.puppet.schema_check import validate
 
 _STR = {"type": "string"}
 _BOOL_FALSE = {"type": "boolean", "default": False}
@@ -16,8 +20,8 @@ COMMANDS = {
             "input_schema": {
                 "type": "object",
                 "properties": {
-                    "source": {"type": "string"},
-                    "destination": {"type": "string"},
+                    "source": _STR,
+                    **_OUT,
                     "cell_size": {"type": "integer", "minimum": 4, "maximum": 1024, "default": 64},
                 },
                 "required": ["source", "destination"],
@@ -139,3 +143,27 @@ COMMANDS = {
         },
     ]
 }
+
+
+def argument_problems(name: str, arguments: Any) -> list[str]:
+    """Every way ``arguments`` breaks the command's input schema."""
+    return validate(arguments, {**COMMANDS[name]["input_schema"], "additionalProperties": False})
+
+
+def run(name: str, arguments: dict[str, Any], **hooks: Any) -> dict[str, Any]:
+    """Validate ``arguments``, fill in the schema defaults and run the command.
+
+    Every expected failure is a :class:`CommandError`. ``hooks`` are the
+    ``progress`` and ``cancelled`` callables of long-running commands.
+    """
+    problems = argument_problems(name, arguments)
+    if problems:
+        raise CommandError("invalid_input", "; ".join(problems))
+    command = COMMANDS[name]
+    defaults = {key: field["default"]
+                for key, field in command["input_schema"]["properties"].items()
+                if "default" in field}
+    try:
+        return command["handler"](**{**defaults, **arguments}, **hooks)
+    except (OSError, ValueError) as error:
+        raise CommandError("failed", str(error)) from error

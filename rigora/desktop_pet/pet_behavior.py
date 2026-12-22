@@ -31,8 +31,10 @@ from __future__ import annotations
 import random
 import re
 import time
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import NamedTuple
 
 MAX_RULES = 200
 MAX_ACTIONS_PER_RULE = 20
@@ -77,14 +79,22 @@ def validate(behaviors, *, motions=None, groups=None, expressions=None,
     if len(rules) > MAX_RULES:
         problems.append(Problem("rules", f"at most {MAX_RULES} rules"))
     seen: set = set()
+    known = _Known(states, motions, groups, expressions, hit_areas)
     for index, rule in enumerate(rules):
-        problems += _check_rule(rule, f"rules[{index}]", index, seen, states,
-                                motions, groups, expressions, hit_areas)
+        problems += _check_rule(rule, f"rules[{index}]", index, seen, known)
     return problems
 
 
-def _check_rule(rule, where, index, seen, states, motions, groups, expressions,
-                hit_areas) -> list[Problem]:
+class _Known(NamedTuple):
+    """The names a rule may refer to; None where the rig's list was not given."""
+    states: list[str]
+    motions: Collection[str] | None
+    groups: Collection[str] | None
+    expressions: Collection[str] | None
+    hit_areas: Collection[str] | None
+
+
+def _check_rule(rule, where: str, index: int, seen: set, known: _Known) -> list[Problem]:
     if not isinstance(rule, dict):
         return [Problem(where, "must be an object")]
     problems = []
@@ -92,8 +102,8 @@ def _check_rule(rule, where, index, seen, states, motions, groups, expressions,
     if rule_id in seen:
         problems.append(Problem(f"{where}.id", f"duplicate id {rule_id!r}"))
     seen.add(rule_id)
-    problems += _check_event(rule.get("on"), f"{where}.on", states, hit_areas)
-    problems += _check_when(rule.get("when", {}), f"{where}.when", states)
+    problems += _check_event(rule.get("on"), f"{where}.on", known)
+    problems += _check_when(rule.get("when", {}), f"{where}.when", known.states)
     for key, low, high in (("cooldown", 0, 86400), ("priority", -1000, 1000),
                            ("max_per_minute", 1, 600)):
         if key in rule and not (isinstance(rule[key], int | float)
@@ -106,18 +116,17 @@ def _check_rule(rule, where, index, seen, states, motions, groups, expressions,
     if len(actions) > MAX_ACTIONS_PER_RULE:
         problems.append(Problem(f"{where}.do", f"at most {MAX_ACTIONS_PER_RULE} actions"))
     for a_index, action in enumerate(actions):
-        problems += _check_action(action, f"{where}.do[{a_index}]", states, motions,
-                                  groups, expressions)
+        problems += _check_action(action, f"{where}.do[{a_index}]", known)
     return problems
 
 
-def _check_event(event, where, states, hit_areas) -> list[Problem]:
+def _check_event(event, where: str, known: _Known) -> list[Problem]:
     if not isinstance(event, str) or not _EVENT.match(event):
         return [Problem(where, f"unknown event {event!r}")]
     named_click = event.startswith("click:") and event != "click:*"
-    if named_click and hit_areas is not None and event[6:] not in hit_areas:
+    if named_click and known.hit_areas is not None and event[6:] not in known.hit_areas:
         return [Problem(where, f"the rig has no hit area {event[6:]!r}")]
-    if event.startswith("state:") and states and event[6:] not in states:
+    if event.startswith("state:") and known.states and event[6:] not in known.states:
         return [Problem(where, f"unknown state {event[6:]!r}")]
     return []
 
@@ -146,7 +155,7 @@ def _check_when(when, where: str, states) -> list[Problem]:
     return problems
 
 
-def _check_action(action, where, states, motions, groups, expressions) -> list[Problem]:
+def _check_action(action, where: str, known: _Known) -> list[Problem]:
     if not isinstance(action, dict) or len(action) != 1:
         return [Problem(where, "must be one {action: value} pair")]
     (kind, value), = action.items()
@@ -158,9 +167,9 @@ def _check_action(action, where, states, motions, groups, expressions) -> list[P
         return []
     if not isinstance(value, str) or not value:
         return [Problem(where, f"{kind} needs a non-empty text")]
-    known = {"motion": motions, "motion_group": groups, "expression": expressions,
-             "state": states or None}.get(kind)
-    if known is not None and value not in known:
+    names = {"motion": known.motions, "motion_group": known.groups,
+             "expression": known.expressions, "state": known.states or None}.get(kind)
+    if names is not None and value not in names:
         return [Problem(where, f"unknown {kind.replace('_', ' ')} {value!r}")]
     if kind == "emit" and not _EVENT.match(value):
         return [Problem(where, f"cannot emit {value!r}")]
@@ -207,6 +216,7 @@ class BehaviorEngine:
         self._runs: dict[str, list[float]] = {}
         self._every: dict[str, float] = {}
         self._fired_at: set[tuple[str, str]] = set()
+        self._idle_fired: dict[str, float] = {}
         self._pending_states: list[tuple[float, str]] = []
         self._last_activity = self._clock()
         self.halted = False
@@ -223,18 +233,22 @@ class BehaviorEngine:
 
     def resume(self) -> None:
         self.halted = False
-        self._last_activity = self._clock()
+        self._note_activity(self._clock())
 
     # ---- running -------------------------------------------------------------
 
     def fire(self, event: str, *, now: float | None = None) -> list[Step]:
         """Handle one event and return the actions to perform, in order."""
         now = self._clock() if now is None else now
-        if not event.startswith(("every:", "at:", "idle:")):
-            self._last_activity = now
+        if event not in ("start", "beat") and not event.startswith(("every:", "at:", "idle:")):
+            self._note_activity(now)
         due = self._apply_due_states(now)
         budget = [MAX_STEPS]
         return due + self._fire(event, now, 0, budget, 0.0)
+
+    def _note_activity(self, now: float) -> None:
+        self._last_activity = now
+        self._idle_fired.clear()
 
     def _apply_due_states(self, now: float) -> list[Step]:
         """State changes that waited behind a ``wait`` and are now due."""
@@ -273,7 +287,7 @@ class BehaviorEngine:
                 delay += float(value)
                 continue
             steps.append(Step(kind, value, delay, rule_id))
-            if kind == "state" and delay > offset:
+            if kind == "state" and delay > 0:
                 self._pending_states.append((now + delay, value))
                 self._pending_states.sort()
             elif kind == "state" and value != self.state:
@@ -283,7 +297,8 @@ class BehaviorEngine:
                 steps += self._fire(value, now, depth + 1, budget, delay)
         self._log(now, event, rule_id, "ran", "", steps)
         if entered is not None:
-            steps += self._fire(f"state:{entered}", now, depth + 1, budget, delay)
+            # Entered before any wait, whatever this rule still waits for.
+            steps += self._fire(f"state:{entered}", now, depth + 1, budget, 0.0)
         return steps
 
     def _choose(self, event: str, now: float):
@@ -322,9 +337,9 @@ class BehaviorEngine:
                 wall.hour >= start or wall.hour <= end)
             if not inside:
                 return False, f"outside hours {start}–{end}"
-        if "weekdays" in when and wall.weekday() not in when["weekdays"]:
+        if when.get("weekdays") is not None and wall.weekday() not in when["weekdays"]:
             return False, "not on this weekday"
-        if "chance" in when and self._rng.random() >= float(when["chance"]):
+        if when.get("chance") is not None and self._rng.random() >= float(when["chance"]):
             return False, "chance roll failed"
         return True, ""
 
@@ -347,8 +362,11 @@ class BehaviorEngine:
                     self._fired_at.add(key)
                     steps += self.fire(event, now=now)
             elif event.startswith("idle:"):
-                if now - self._last_activity >= float(event[5:]):
-                    self._last_activity = now
+                # Counted per event, so a short idle rule cannot keep a long one
+                # from ever being due. Each repeats at its own interval.
+                since = self._idle_fired.get(event, self._last_activity)
+                if now - since >= float(event[5:]):
+                    self._idle_fired[event] = now
                     steps += self.fire(event, now=now)
         return steps
 

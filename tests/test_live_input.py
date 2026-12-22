@@ -519,3 +519,103 @@ def test_mic_blocks_in_frames_by_channels_shape_produce_visemes():
     as_int = (tone * 32767).astype(np.int16)
     stereo_int = audio_to_viseme(np.stack([as_int, as_int], axis=1))
     assert stereo_int[DEFAULT_MOUTH_PARAM] == pytest.approx(mono[DEFAULT_MOUTH_PARAM], abs=1e-3)
+
+
+# ---- regressions -----------------------------------------------------------------
+
+
+def test_mic_smoothing_follows_the_voice_with_the_default_profile():
+    calibrator = Calibrator(InputProfile(), RANGES)
+    levels = [calibrator.apply_mic({"Mouth": value}, step * 0.046)["Mouth"]
+              for step, value in enumerate([0.0, 0.9, 0.9, 0.9, 0.9, 0.0, 0.0, 0.0, 0.0])]
+    assert levels[0] == 0.0
+    assert levels[1] > 0.5 and levels[4] > 0.85          # opens with the voice
+    assert levels[-1] < 0.05                             # and closes again
+
+
+def test_a_sleep_while_the_device_was_off_does_not_restart_it():
+    clock = Clock()
+    sup = DeviceSupervisor(clock=lambda: clock.mono, wall=lambda: clock.wall)
+    clock.advance(600, slept=True)
+    sup.request(True)
+    assert sup.next_action("running", True) == ACT_NONE
+
+
+@pytest.mark.parametrize("stopped_by_user", [True, False])
+def test_the_face_returns_to_neutral_when_the_capture_ends(qapp, monkeypatch, stopped_by_user):
+    from rigora.puppet import webcam_tracker as wt
+    writes = []
+    canvas = SimpleNamespace(document=lambda: object(), set_parameter_values=writes.append)
+    _fake_tracker_modules(monkeypatch, frames=100_000 if stopped_by_user else 3)
+    tracker = wt.WebcamTracker(canvas)
+    tracker.set_calibrator(Calibrator(
+        InputProfile(smoothing=0.0, lost_after=0.5, return_seconds=1.0),
+        {"ParamAngleX": (-30, 30, 0)}))
+    calibrator, now = tracker.calibrator(), 100.0
+    assert tracker.set_enabled(True)
+    calibrator.apply({"ParamAngleX": 12.0}, now)         # the last pose the puppet showed
+    if stopped_by_user:
+        tracker.set_enabled(False)
+    assert tracker.wait_released(5.0)
+    monkeypatch.setattr(wt.time, "monotonic", lambda: now)
+    tracker._pump_timer.stop()   # noqa: SLF001 - ticks are driven by hand below
+    tracker._pump_timer.start()   # noqa: SLF001
+    for step in range(20):
+        now = 100.0 + step * 0.1
+        tracker._pump_to_canvas()   # noqa: SLF001
+    values = [write["ParamAngleX"] for write in writes]
+    assert values[0] == pytest.approx(12.0, abs=0.5) and values[-1] == 0.0
+    assert values == sorted(values, reverse=True)
+    assert not tracker.is_enabled() and not tracker._pump_timer.isActive()   # noqa: SLF001
+    tracker.shutdown()
+
+
+def test_webcam_reports_the_paced_frame_rate(qapp, monkeypatch):
+    import numpy as np
+
+    from rigora.puppet import webcam_tracker as wt
+    now = [0.0]
+    monkeypatch.setattr(wt.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(wt, "_detect_face", lambda *_a: None)
+    tracker = wt.WebcamTracker(SimpleNamespace(document=lambda: None))
+    frames = iter(range(30))
+
+    def read():
+        now[0] += 0.005                                  # 5 ms of work per frame
+        return (True, np.zeros((2, 2, 3))) if next(frames, None) is not None else (False, None)
+
+    monkeypatch.setattr(tracker, "_stop_evt", SimpleNamespace(
+        is_set=lambda: False, wait=lambda seconds: now.__setitem__(0, now[0] + seconds)))
+    cv2 = SimpleNamespace(cvtColor=lambda f, _c: f, COLOR_BGR2RGB=4)
+    tracker._capture_frames(SimpleNamespace(read=read), None, cv2, None)   # noqa: SLF001
+    assert tracker.current_preview_state()["fps"] == pytest.approx(30.0, abs=0.5)
+
+
+def test_a_microphone_that_fails_to_start_is_closed(qapp, monkeypatch):
+    import sys
+
+    from PySide6.QtCore import QObject, Signal
+
+    from rigora.puppet.input_engine import InputEngine
+    closed = []
+
+    def fail():
+        raise OSError("device busy")
+
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(
+        InputStream=lambda **_kw: SimpleNamespace(start=fail, stop=fail,
+                                                  close=lambda: closed.append(True))))
+
+    class Canvas(QObject):
+        cursor_moved = Signal(float, float)
+
+        def document(self):
+            return None
+
+    engine = InputEngine(Canvas())
+    assert engine.set_lipsync_enabled(True) is False
+    assert closed == [True] and engine.mic_status() == ("device_unavailable", "device busy")
+    engine._mic_stream = SimpleNamespace(   # noqa: SLF001 - an unplugged device cannot stop
+        stop=fail, close=lambda: closed.append(True))
+    engine.shutdown()
+    assert closed == [True, True]

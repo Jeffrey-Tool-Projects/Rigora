@@ -93,7 +93,7 @@ the schema gains a breaking change. v1 is frozen by this document.
 | `drawables` | array | yes | Pieces of art (see *Drawable* below); may be empty |
 | `deformers` | array | yes | Mesh deformation rigs (may be empty) |
 | `parameters` | array | yes | Animation parameters (may be empty) |
-| `motions` | array of strings | no | Names; each maps to `motions/<name>.json`, which must exist |
+| `motions` | array of strings | no | Unique names; each maps to `motions/<name>.json`, which must exist. A backslash in a name is a `/` in the member's path |
 | `expressions` | array of strings | no | Names; each maps to `expressions/<name>.json`, which must exist |
 | `pose` | object | no | Visibility groups (see *Pose* below) |
 | `physics` | string | no | Path inside zip, which must exist; writers use `"physics.json"` |

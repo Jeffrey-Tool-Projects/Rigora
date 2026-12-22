@@ -18,6 +18,7 @@ from rigora.puppet.mesh_tools import (
     smooth_weights,
     topology_impact,
 )
+from rigora.puppet.workspace_edits import edit_label, run_document_edit
 
 
 def _tr(key: str, fallback: str, **fmt) -> str:
@@ -43,20 +44,16 @@ class PuppetMeshToolsMixin:
         return drawable, selection[1], self._canvas.locked_vertices(drawable.id)
 
     def _run_mesh_edit(self, label: str, edit) -> object:
+        """Like the other edits, and what the edit left selected stays selected."""
         self._begin_document_work()
-        try:
-            with self.session.transaction(label):
-                result = edit()
-        except ValueError as exc:
-            self._canvas.load_document(self.session.document)
-            self._announce("puppet_mesh_failed", "{label} failed: {error}",
-                           label=label, error=str(exc))
+        done = run_document_edit(
+            self, label, lambda _document: (edit(), self._canvas.vertex_selection()),
+            failure=("puppet_mesh_failed", "{label} failed: {error}"))
+        if done is None:
             return None
-        selection = self._canvas.vertex_selection()
-        self._canvas.load_document(self.session.document)
+        result, selection = done
         if selection is not None:
             self._canvas.set_vertex_selection(*selection)
-        self._update_session_actions()
         return result
 
     def _mesh_select_all(self) -> None:
@@ -127,7 +124,8 @@ class PuppetMeshToolsMixin:
         impact = topology_impact(drawable, remove)
         if impact.blocked:
             self._announce("puppet_mesh_failed", "{label} failed: {error}",
-                           label="Delete vertices", error="; ".join(impact.blocked))
+                           label=edit_label("Delete vertices"),
+                           error="; ".join(impact.blocked))
             return False
         if confirm and not self._confirm_topology(impact):
             return False

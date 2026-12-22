@@ -1,6 +1,6 @@
 # Rigora 後續擴充與進度
 
-更新日期：2026-11-13。
+更新日期：2026-12-22。
 
 本文件只列尚未完成的項目。已完成的 R0–R8 條目已刪除，交付內容與證據見
 [R0／R1 驗收紀錄](docs/r0-r1-verification.md)、[R2／R7 驗收紀錄](docs/r2-r7-verification.md)、
@@ -30,6 +30,14 @@
 
 驗收工具：`scripts/device_session.py --dir <資料夾>` 以實際編輯器執行裝置驗收，指令寫入 `<資料夾>/control.txt`，
 觀察結果寫入 `events.jsonl`。執行時建議先關閉佔用大量記憶體的程式（2026-11-13 的一次執行在等待操作時因系統記憶體不足被停止）。
+
+## 程式整理待辦
+
+- [ ] `scripts/` 有 8 個驗收函式超過 80 行（`verify_gui.py` 的 `verify`、`verify_installed.py` 的 `main`，以及
+  動畫、素材、編輯器工作階段、即時輸入、桌寵、綁定六個流程）。拆分後須重跑隱藏原生 GUI 驗收。套件本身已由
+  `tests/test_code_size_limits.py` 檢查，`scripts/` 拆完後把它加入同一個測試。
+- [ ] VTS API 的 `ParameterCreationRequest` 會直接修改文件並重新載入畫布，不經過編輯器的交易與 Undo。
+  先決定外部程式建立的參數是否該存進角色檔，再決定要改走交易或只放在執行期。
 
 ## 產品目標與現況
 

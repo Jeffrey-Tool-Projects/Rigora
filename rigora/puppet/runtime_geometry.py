@@ -53,13 +53,7 @@ def compose_drawable_vertices(
     recomputing it per drawable. ``compose_all_drawables`` already
     does this — only direct callers need to pass it.
     """
-    rest = _rest_vertices_array(drawable)
-    # Cubism-style vertex morphs run *before* any deformer pipeline —
-    # they replace the rest pose with the parameter-deformed pose
-    # that .moc3 conversion captured, then deformers (if any) layer on
-    # top.
-    if drawable.vertex_morphs and parameter_values is not None and parameters_by_id is not None:
-        rest = apply_vertex_morphs(rest, drawable.vertex_morphs, parameter_values, parameters_by_id)
+    rest = _morphed_rest(drawable, parameter_values, parameters_by_id)
     if sorted_deformers is None:
         sorted_deformers = topologically_sorted_deformers(deformers)
     bone_deformers: list[Deformer] = []
@@ -77,11 +71,29 @@ def compose_drawable_vertices(
         # bone-LBS branch + the float32 cast since rest is already
         # float32 from ``_rest_vertices_array``.
         return rest
-    verts = _compose_bone_lbs(rest, drawable, bone_deformers, overrides)
+    verts = _compose_bone_lbs(rest, drawable,
+                              [_form_for(bone, overrides) for bone in bone_deformers])
     for deformer in other_deformers:
         form = _form_for(deformer, overrides)
         verts = _apply_deformer(deformer.type, verts, form)
     return verts.astype(np.float32, copy=False)
+
+
+def _morphed_rest(
+    drawable: Drawable,
+    parameter_values: dict[str, float] | None,
+    parameters_by_id: dict[str, Parameter] | None,
+) -> np.ndarray:
+    """The pose the deformers start from.
+
+    Cubism-style vertex morphs run *before* any deformer pipeline: they replace
+    the rest pose with the parameter-deformed pose that .moc3 conversion
+    captured, then deformers (if any) layer on top.
+    """
+    rest = _rest_vertices_array(drawable)
+    if not drawable.vertex_morphs or parameter_values is None or parameters_by_id is None:
+        return rest
+    return apply_vertex_morphs(rest, drawable.vertex_morphs, parameter_values, parameters_by_id)
 
 
 def compose_document_vertices(
@@ -100,41 +112,30 @@ def compose_document_vertices(
     different dtypes are stacked separately so every drawable sees exactly
     the arithmetic the per-drawable path would apply.
     """
-    bones: dict[str, list[Deformer]] = {d.id: [] for d in drawables}
-    rigid: set[str] = set()
+    bone_forms: dict[str, list[dict[str, Any]]] = {d.id: [] for d in drawables}
+    rigid: list[tuple[Deformer, list[str]]] = []
     for deformer in sorted_deformers:
-        for target in dict.fromkeys(deformer.drawables):
-            if target not in bones:
-                continue
-            if deformer.type == "bone_rotation":
-                bones[target].append(deformer)
-            else:
-                rigid.add(target)
-    current: dict[str, np.ndarray] = {}
-    finished: set[str] = set()
-    for drawable in drawables:
-        rest = _rest_vertices_array(drawable)
-        if drawable.vertex_morphs and parameter_values is not None \
-                and parameters_by_id is not None:
-            rest = apply_vertex_morphs(rest, drawable.vertex_morphs, parameter_values,
-                                       parameters_by_id)
-        if not bones[drawable.id] and drawable.id not in rigid:
-            current[drawable.id] = rest
-            finished.add(drawable.id)
-        else:
-            current[drawable.id] = _compose_bone_lbs(rest, drawable, bones[drawable.id],
-                                                     overrides)
-    for deformer in sorted_deformers:
-        if deformer.type == "bone_rotation":
+        targets = [t for t in dict.fromkeys(deformer.drawables) if t in bone_forms]
+        if not targets:
             continue
-        targets = [t for t in dict.fromkeys(deformer.drawables)
-                   if t in current and t not in finished]
-        if targets:
-            _apply_stacked(deformer, _form_for(deformer, overrides), targets, current)
-    for drawable_id, vertices in current.items():
-        if drawable_id not in finished:
-            current[drawable_id] = vertices.astype(np.float32, copy=False)
-    return current
+        if deformer.type == "bone_rotation":
+            form = _form_for(deformer, overrides)
+            for target in targets:
+                bone_forms[target].append(form)
+        else:
+            rigid.append((deformer, targets))
+    current = {
+        drawable.id: _compose_bone_lbs(
+            _morphed_rest(drawable, parameter_values, parameters_by_id),
+            drawable, bone_forms[drawable.id])
+        for drawable in drawables
+    }
+    for deformer, targets in rigid:
+        _apply_stacked(deformer, _form_for(deformer, overrides), targets, current)
+    # Rest poses, morphs, bones, rotations and warps all keep float32; the cast is
+    # a no-op unless a caller supplied other arrays.
+    return {drawable_id: vertices.astype(np.float32, copy=False)
+            for drawable_id, vertices in current.items()}
 
 
 def _apply_stacked(deformer: Deformer, form: dict[str, Any], targets: list[str],

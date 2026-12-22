@@ -8,7 +8,7 @@ from rigora.puppet.document import (
     Part,
     PoseGroup,
 )
-from rigora.puppet.format_values import PuppetFormatError, _require_keys
+from rigora.puppet.format_values import PuppetFormatError, _optional_str, _require_keys
 
 
 def _parse_deformer(raw: dict) -> Deformer:
@@ -20,7 +20,7 @@ def _parse_deformer(raw: dict) -> Deformer:
     return Deformer(
         id=str(raw["id"]),
         type=raw["type"],
-        parent=raw.get("parent"),
+        parent=_optional_str(raw, "parent", f"deformer {raw['id']!r}"),
         drawables=[str(d) for d in raw["drawables"]],
         form=dict(raw["form"]),
     )

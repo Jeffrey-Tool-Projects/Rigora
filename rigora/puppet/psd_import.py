@@ -37,6 +37,7 @@ from rigora.puppet.psd_import_report import (
     ImportDifference,
     LayerPreview,
     PsdImportPreview,
+    is_empty_pixel_layer,
     layer_differences,
     puppet_blend,
     skipped_layer_difference,
@@ -161,9 +162,16 @@ class PsdImportPlan:
         return statuses
 
     def _clip_base_index(self, index: int) -> int | None:
-        """Nearest non-clipping layer below ``index`` in the same group."""
+        """Nearest non-clipping layer below ``index`` in the same group. ``None`` when
+        that layer has no pixels: Photoshop then shows nothing of the clipped one."""
         layer = self._layers[index]
+        empty_bases = {
+            record.layers_below for record in self.psd.empty_records
+            if not record.clipping and record.group_path == layer.group_path
+            and is_empty_pixel_layer(record)}
         for lower in range(index - 1, -1, -1):
+            if lower + 1 in empty_bases:
+                return None
             candidate = self._layers[lower]
             if candidate.group_path != layer.group_path:
                 return None
@@ -272,19 +280,19 @@ def _source_blend_label(layer: PsdLayer) -> str:
     return layer.blend_mode
 
 
+def quad_geometry(bounds: tuple[int, int, int, int]) -> dict:
+    """``vertices``, ``indices`` and ``uvs`` of the rectangle a layer imports as."""
+    x0, y0, x1, y1 = (float(v) for v in bounds)
+    return {"vertices": [(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+            "indices": [0, 1, 2, 0, 2, 3],
+            "uvs": [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]}
+
+
 def _drawable_from_preview(preview: LayerPreview, layer: PsdLayer) -> Drawable:
-    x0, y0, x1, y1 = preview.bounds
     return Drawable(
         id=preview.drawable_id,
         texture=preview.texture,
-        vertices=[
-            (float(x0), float(y0)),
-            (float(x1), float(y0)),
-            (float(x1), float(y1)),
-            (float(x0), float(y1)),
-        ],
-        indices=[0, 1, 2, 0, 2, 3],
-        uvs=[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        **quad_geometry(preview.bounds),
         draw_order=preview.index,
         blend_mode=preview.blend_mode,
         clip_mask=preview.clip_mask,

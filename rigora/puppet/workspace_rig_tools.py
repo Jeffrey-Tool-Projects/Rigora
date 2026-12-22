@@ -18,6 +18,7 @@ from rigora.i18n.language_wrapper import language_wrapper
 from rigora.puppet.document import PuppetDocument
 from rigora.puppet.physics_tools import validate_rig
 from rigora.puppet.rig_hierarchy import blend_axes, set_parameter_range
+from rigora.puppet.workspace_edits import run_document_edit
 
 
 def _tr(key: str, fallback: str, **fmt) -> str:
@@ -41,16 +42,7 @@ class PuppetRigToolsMixin:
             self._announce("puppet_rig_no_doc", "Open a puppet first.")
             return None
         self._begin_document_work()
-        try:
-            with self.session.transaction(label):
-                result = edit(self.session.document)
-        except ValueError as exc:
-            self._announce("puppet_rig_edit_failed", "{label} failed: {error}",
-                           label=label, error=str(exc))
-            return None
-        self._canvas.load_document(self.session.document)
-        self._update_session_actions()
-        return result
+        return run_document_edit(self, label, edit)
 
     def edit_parameter_range(self, param_id: str, minimum: float, maximum: float,
                              default: float) -> bool:

@@ -59,6 +59,7 @@ _WINDOW_CHECKS = {
     "always_on_bottom": "_on_bottom_check",
     "hide_on_fullscreen": "_fullscreen_check",
     "speech_enabled": "_speech_check",
+    "hotkeys_enabled": "_hotkey_check",
 }
 # Driver keys mirrored by a Live-drivers checkbox.
 _DRIVER_CHECKS = {
@@ -73,6 +74,17 @@ _DRIVER_CHECKS = {
 # Drivers the pet restarts by itself when it is created; the others need an
 # optional package and are started by ticking their checkbox.
 _SELF_RESTORED_DRIVERS = ("auto_idle", "idle_motion", "auto_blink", "drag_track", "mouse_gaze")
+
+
+def _mirror_number(tab, key: str, value) -> None:
+    """Show a saved opacity or snap distance without writing it back."""
+    control = tab._opacity_slider if key == "opacity" else tab._snap_spin   # noqa: SLF001
+    number = round(value * 100) if key == "opacity" else int(value)
+    control.blockSignals(True)
+    control.setValue(number)
+    control.blockSignals(False)
+    if key == "opacity":
+        tab._opacity_label.setText(f"{number}%")   # noqa: SLF001
 
 
 class PetWorkspace(
@@ -108,6 +120,8 @@ class PetWorkspace(
         that state. ``show_on_launch`` separately controls whether
         the overlay shows itself automatically."""
         settings = pet_settings.load()
+        if settings.get("hotkeys_enabled"):
+            self._ensure_pet_window()       # the hotkeys also work before a rig is loaded
         last_path = str(settings.get("last_rig_path", "") or "")
         # Reload the rig silently (show=False) so a persisted pet does not
         # force itself open on startup — the overlay appears only when the
@@ -180,6 +194,7 @@ class PetWorkspace(
             self._on_pet_setting_changed("drivers", {
                 key: bool(drivers.get(key)) for key in _SELF_RESTORED_DRIVERS
             })
+            self._on_pet_setting_changed("hotkeys_enabled", self._pet_window.hotkeys_enabled())
             self.pet_created.emit(self._pet_window)
         return self._pet_window
 
@@ -199,6 +214,9 @@ class PetWorkspace(
                 self._size_combo.setCurrentIndex(index)
                 self._size_combo.blockSignals(False)
             return
+        if key in ("opacity", "snap_threshold"):
+            _mirror_number(self, key, value)
+            return
         attr = _WINDOW_CHECKS.get(key)
         if attr is None:
             return
@@ -216,3 +234,7 @@ class PetWorkspace(
         into the tray menu's state. Optional — main window calls it
         after construction; tests skip it."""
         self._tray = tray
+        if tray is not None:
+            # The saved session was restored before the tray existed.
+            tray.sync_visibility(self._pet_window is not None and self._pet_window.isVisible())
+            tray.sync_click_through(pet_settings.load()["click_through"])

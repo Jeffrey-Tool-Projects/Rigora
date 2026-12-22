@@ -28,6 +28,7 @@ from rigora.puppet.document import (
     SCHEMA_VERSION,
     SEGMENT_TYPES,
 )
+from rigora.puppet.format_values import DAMAGED_ARCHIVE_ERRORS, member_path
 from rigora.puppet.schema_check import validate
 
 #: IANA-style media type; stored uncompressed as the archive's first entry, ``mimetype``.
@@ -283,6 +284,8 @@ def _json_entry(archive: zipfile.ZipFile, name: str) -> tuple[Any, str | None]:
         return json.loads(archive.read(name).decode("utf-8")), None
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         return None, f"{name}: not valid UTF-8 JSON ({exc})"
+    except DAMAGED_ARCHIVE_ERRORS as exc:
+        return None, f"{name}: unreadable ({exc})"
 
 
 def _names(manifest: dict, key: str) -> list[str]:
@@ -292,8 +295,9 @@ def _names(manifest: dict, key: str) -> list[str]:
 
 def _companions(manifest: dict) -> list[tuple[str, str]]:
     """``(entry, schema name)`` for every file ``puppet.json`` points at."""
-    entries = [(f"motions/{n}.json", "motion") for n in _names(manifest, "motions")]
-    entries += [(f"expressions/{n}.json", "expression") for n in _names(manifest, "expressions")]
+    entries = [(member_path("motions/", n), "motion") for n in _names(manifest, "motions")]
+    entries += [(member_path("expressions/", n), "expression")
+                for n in _names(manifest, "expressions")]
     physics = manifest.get("physics")
     if isinstance(physics, str) and physics:
         entries.append((physics, "physics"))

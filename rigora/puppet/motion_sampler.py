@@ -9,6 +9,8 @@ on top of this handles the QTimer wiring.
 """
 from __future__ import annotations
 
+from bisect import bisect_left
+
 from rigora.puppet.document import Motion, MotionSegment, MotionTrack
 
 
@@ -40,14 +42,19 @@ def sample_track(track: MotionTrack, time_sec: float) -> float:
     # Clamp before all segments
     if time_sec <= track.segments[0].p0[0]:
         return float(track.segments[0].p0[1])
-    # Pick the matching segment
-    for segment in track.segments:
-        t0 = segment.p0[0]
-        t1 = segment.p1[0]
-        if t0 <= time_sec <= t1:
-            return _sample_segment(segment, time_sec)
-    # Past all segments → final value
-    return float(track.segments[-1].p1[1])
+    # The first segment that ends at or after the time: a recorded track has one
+    # segment per frame, too many to walk through for every sample.
+    index = bisect_left(track.segments, time_sec, key=_end_time)
+    if index == len(track.segments):
+        return float(track.segments[-1].p1[1])
+    segment = track.segments[index]
+    if segment.p0[0] <= time_sec:
+        return _sample_segment(segment, time_sec)
+    return float(track.segments[index - 1].p1[1])   # a gap holds the value before it
+
+
+def _end_time(segment: MotionSegment) -> float:
+    return segment.p1[0]
 
 
 def _sample_segment(segment: MotionSegment, time_sec: float) -> float:

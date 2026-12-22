@@ -77,7 +77,8 @@ inputs you need.
 
 **Live > Input devices and calibration…** chooses the camera and microphone,
 sets sensitivity, dead zone and smoothing, captures your neutral pose, and
-decides how the rig returns to rest when tracking is lost. When several inputs
+decides how the rig returns to rest when tracking is lost or the camera stops.
+When several inputs
 drive the same parameter, one controls it at a time; **Live > Input sources…**
 shows which. Unplugged devices are retried automatically, and **Output > Live
 status…** shows each output's real name, resolution, frame rate, dropped frames
@@ -103,7 +104,8 @@ with conditions and actions — that the script editor checks and previews
 before they run. The [desktop companions guide]({{ '/desktop-companions/' | relative_url }})
 covers characters, behavior rules, the local LLM, monitors and resource use.
 
-Global hotkeys need the `hotkeys` extra. System tray availability and desktop
+Global hotkeys need the `hotkeys` extra. Each is one key press, with or without
+modifiers, and once enabled they work again after a restart. System tray availability and desktop
 window behavior depend on the operating system and desktop session.
 
 ## Read the detailed workflows

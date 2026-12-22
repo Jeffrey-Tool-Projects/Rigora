@@ -17,8 +17,8 @@ Open the **Characters** tab.
 | **Add…** | Creates a character. When a character is selected, its look and behaviour settings are copied (not its position). |
 | **Remove** | Deletes only that character's settings. Other characters keep running. The main character cannot be removed, only stopped. |
 | **Start / stop** | Starts or stops the selected character. Each runs in its own window with its own rig copy, script and timers, so stopping one does not affect the others. |
-| **Copy settings from…** | Copies size, opacity, drivers, script, dialogue and sound settings from another character. |
-| **Change rig…** / **Change script…** | Swaps that character's outfit or script while it runs. A script with a broken rule is refused and the old one stays. |
+| **Copy settings from…** | Copies size, opacity, drivers, script, dialogue and sound settings from another character. A running character takes them on at once, except that this never turns on a microphone or camera. |
+| **Change rig…** / **Change script…** | Swaps that character's outfit or script while it runs. A rig that cannot be loaded, or a script with a broken rule, is refused and the old one stays. |
 | **Save layout…** / **Restore layout…** | Remembers which characters run and where they stand; restoring starts and stops characters to match. Characters added after the layout was saved stay stopped. |
 | **Stop behaviors** | Halts the selected character's behavior rules at once, including actions that are still waiting. |
 
@@ -68,14 +68,14 @@ A complete example is [`examples/desktop_pet/greeter.petscript.json`](https://gi
 
 | Events | When |
 | --- | --- |
-| `start` | The script is loaded |
+| `start` | The script is loaded, or, for a hidden character, when it is next shown |
 | `click:<hit area>`, `click:*` | A hit area is clicked (`*` matches any click) |
 | `drop:puppet`, `drop:file` | A rig or another file is dropped on the character |
 | `hotkey:<action>` | A global hotkey action fires |
-| `beat` | Music rhythm hears a beat |
+| `beat` | Music rhythm hears a beat (does not count as activity for `idle`) |
 | `every:<seconds>` | Repeatedly |
 | `at:HH:MM` | Once a day at that time |
-| `idle:<seconds>` | After that long without clicks, drops, hotkeys or rule activity |
+| `idle:<seconds>` | After that long without clicks, drops or hotkeys, and again each time as much passes; every idle rule counts for itself |
 | `state:<name>` | The state machine enters `<name>` |
 | any other name | Another rule `emit`s it |
 
@@ -118,8 +118,9 @@ history**.
 
 A character repaints at 30 fps while you interact with it, it speaks or a
 rule runs, and at 15 fps after ten quiet seconds (idle breathing and idle
-motions keep moving). A hidden character does not repaint, and its idle,
-blink and gaze timers pause until it is shown again. Stopping a character,
+motions keep moving). A hidden character does not repaint, and its motion and
+its idle, blink, gaze and music timers pause until it is shown again, unless
+its virtual camera is streaming. Stopping a character,
 or closing Rigora, shuts down its timers, audio, hotkey hook, network
 clients and worker threads.
 

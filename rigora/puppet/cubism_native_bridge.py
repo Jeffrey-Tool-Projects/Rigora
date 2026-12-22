@@ -203,7 +203,10 @@ def _bind_signatures(lib: ctypes.CDLL) -> None:
     function we'll touch. Without this, ctypes assumes ``int``
     arguments / return on Windows which mangles pointers on 64-bit."""
     for name, (restype, argtypes) in _SIGNATURES.items():
-        function = getattr(lib, name)
+        function = getattr(lib, name, None)
+        if function is None:
+            raise CubismBridgeError(
+                f"the library has no {name}; it is not a supported Cubism Core")
         function.restype = restype
         function.argtypes = list(argtypes)
 

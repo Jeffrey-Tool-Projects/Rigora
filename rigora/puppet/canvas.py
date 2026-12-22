@@ -62,6 +62,7 @@ class PuppetCanvas(
     deformer_selection_changed = Signal(str)
     zoom_changed = Signal(float)
     parameters_changed = Signal()
+    expressions_changed = Signal()
     selection_cleared = Signal()
     """Emitted after a right-click drops the bone-selection overlay.
     The workspace wires this to ``BoneTreeDock.clear_selection`` so

@@ -27,6 +27,47 @@ def example_label(stem: str) -> str:
 RECENT_KEY = "puppet_recent_files"
 
 
+# The menu bar: translation key, English title and, in order, the attributes that hold
+# each action or submenu. None is a separator.
+_MENUS = (
+    ("puppet_menu_file", "File", (
+        "_open_action", "_examples_menu", "_recent_menu", "_save_action",
+        "_save_current_action", "_recovery_action", "_autosave_action", None,
+        "_import_png_action", "_import_psd_action", "_import_cubism_action",
+        "_update_art_action", "_relink_textures_action", "_relink_sounds_action", None,
+        "_install_deps_action",
+    )),
+    ("puppet_menu_edit", "Edit", (
+        "_undo_action", "_redo_action", None,
+        "_add_rot_action", "_add_warp_action", "_add_param_action", None,
+        "_mirror_action", "_edit_motion_action", "_compositions_action", "_mesh_edit_toggle", None,
+        "_reset_action",
+    )),
+    ("puppet_menu_live", "Live", (
+        "_drag_toggle", "_blink_toggle", "_lipsync_toggle", "_lipsync_audio_action",
+        "_webcam_toggle", None,
+        "_idle_toggle", "_idle_motion_toggle", None,
+        "_input_settings_action", "_input_sources_action",
+    )),
+    ("puppet_menu_output", "Output", (
+        "_capture_action", "_record_action", "_motion_record_toggle", "_batch_export_action",
+        "_export_animation_action", None,
+        "_virtual_camera_toggle", "_ndi_toggle", "_vts_toggle", "_live_status_action",
+    )),
+    ("puppet_menu_mesh", "Mesh", (
+        "_mesh_edit_toggle", None,
+        "_mesh_select_all_action", "_mesh_lock_action", "_mesh_unlock_action", None,
+        "_mesh_weights_action", "_mesh_smooth_action", "_mesh_normalize_action",
+        "_mesh_mirror_weights_action", None,
+        "_mesh_mirror_vertices_action", "_mesh_delete_action",
+    )),
+    ("puppet_menu_tools", "Tools", (
+        "_validate_action", "_repair_action", "_physics_action", "_doctor_action",
+        "_templates_action", "_fit_action",
+    )),
+)
+
+
 class PuppetMenusMixin:
     """Actions, menus and toolbar of :class:`~rigora.puppet.workspace.PuppetWorkspace`."""
 
@@ -207,92 +248,20 @@ class PuppetMenusMixin:
             "puppet_reset_to_rest", "Reset to rest", self._reset_to_rest)
 
     def _build_menu_bar(self) -> QMenuBar:
-        """Move every non-toggle (and the toggles themselves, for
-        keyboard discoverability) into a proper QMenuBar so the
-        toolbar only carries the live-state visualisation."""
+        """The menus of :data:`_MENUS`. Toggles are listed too, so everything on the
+        toolbar can also be reached from the keyboard."""
         lang = language_wrapper.language_word_dict
         bar = QMenuBar(self)
-
-        file_menu = bar.addMenu(lang.get("puppet_menu_file", "File"))
-        file_menu.addAction(self._open_action)
-        file_menu.addMenu(self._examples_menu)
-        file_menu.addMenu(self._recent_menu)
-        file_menu.addAction(self._save_action)
-        file_menu.addAction(self._save_current_action)
-        file_menu.addAction(self._recovery_action)
-        file_menu.addAction(self._autosave_action)
-        file_menu.addSeparator()
-        file_menu.addAction(self._import_png_action)
-        file_menu.addAction(self._import_psd_action)
-        file_menu.addAction(self._import_cubism_action)
-        file_menu.addAction(self._update_art_action)
-        file_menu.addAction(self._relink_textures_action)
-        file_menu.addAction(self._relink_sounds_action)
-        file_menu.addSeparator()
-        file_menu.addAction(self._install_deps_action)
-
-        edit_menu = bar.addMenu(lang.get("puppet_menu_edit", "Edit"))
-        edit_menu.addAction(self._undo_action)
-        edit_menu.addAction(self._redo_action)
-        edit_menu.addSeparator()
-        edit_menu.addAction(self._add_rot_action)
-        edit_menu.addAction(self._add_warp_action)
-        edit_menu.addAction(self._add_param_action)
-        edit_menu.addSeparator()
-        edit_menu.addAction(self._mirror_action)
-        edit_menu.addAction(self._edit_motion_action)
-        edit_menu.addAction(self._compositions_action)
-        edit_menu.addAction(self._mesh_edit_toggle)
-        edit_menu.addSeparator()
-        edit_menu.addAction(self._reset_action)
-
-        live_menu = bar.addMenu(lang.get("puppet_menu_live", "Live"))
-        live_menu.addAction(self._drag_toggle)
-        live_menu.addAction(self._blink_toggle)
-        live_menu.addAction(self._lipsync_toggle)
-        live_menu.addAction(self._lipsync_audio_action)
-        live_menu.addAction(self._webcam_toggle)
-        live_menu.addSeparator()
-        live_menu.addAction(self._idle_toggle)
-        live_menu.addAction(self._idle_motion_toggle)
-        live_menu.addSeparator()
-        live_menu.addAction(self._input_settings_action)
-        live_menu.addAction(self._input_sources_action)
-
-        output_menu = bar.addMenu(lang.get("puppet_menu_output", "Output"))
-        output_menu.addAction(self._capture_action)
-        output_menu.addAction(self._record_action)
-        output_menu.addAction(self._motion_record_toggle)
-        output_menu.addAction(self._batch_export_action)
-        output_menu.addAction(self._export_animation_action)
-        output_menu.addSeparator()
-        output_menu.addAction(self._virtual_camera_toggle)
-        output_menu.addAction(self._ndi_toggle)
-        output_menu.addAction(self._vts_toggle)
-        output_menu.addAction(self._live_status_action)
-
-        mesh_menu = bar.addMenu(lang.get("puppet_menu_mesh", "Mesh"))
-        mesh_menu.addAction(self._mesh_edit_toggle)
-        mesh_menu.addSeparator()
-        for action in (self._mesh_select_all_action, self._mesh_lock_action,
-                       self._mesh_unlock_action):
-            mesh_menu.addAction(action)
-        mesh_menu.addSeparator()
-        for action in (self._mesh_weights_action, self._mesh_smooth_action,
-                       self._mesh_normalize_action, self._mesh_mirror_weights_action):
-            mesh_menu.addAction(action)
-        mesh_menu.addSeparator()
-        mesh_menu.addAction(self._mesh_mirror_vertices_action)
-        mesh_menu.addAction(self._mesh_delete_action)
-
-        tools_menu = bar.addMenu(lang.get("puppet_menu_tools", "Tools"))
-        tools_menu.addAction(self._validate_action)
-        tools_menu.addAction(self._repair_action)
-        tools_menu.addAction(self._physics_action)
-        tools_menu.addAction(self._doctor_action)
-        tools_menu.addAction(self._templates_action)
-        tools_menu.addAction(self._fit_action)
-
+        for key, title, names in _MENUS:
+            menu = bar.addMenu(lang.get(key, title))
+            for name in names:
+                entry = getattr(self, name) if name else None
+                if entry is None:
+                    menu.addSeparator()
+                elif isinstance(entry, QMenu):
+                    menu.addMenu(entry)
+                else:
+                    menu.addAction(entry)
         return bar
 
     def _build_toggle_toolbar(self) -> QToolBar:

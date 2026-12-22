@@ -226,9 +226,8 @@ def _head_turn(document, mapping) -> dict[str, list[str]]:
             default_rotation_form(_drawable_group_centre(document, head))))
         added.append(tilt_id)
         _ensure_parameter(document, "ParamAngleZ")
-        _set_param_keys(document, "ParamAngleZ", {
-            -1.0: {tilt_id: {"angle": -_TILT}}, 0.0: {tilt_id: {"angle": 0.0}},
-            1.0: {tilt_id: {"angle": _TILT}}})
+        _scale_keys_to_range(document, "ParamAngleZ", {
+            value: {tilt_id: {"angle": value * _TILT}} for value in (-1.0, 0.0, 1.0)})
     else:
         tilt = document.deformer(tilt_id)
         tilt.drawables += [i for i in everything if i not in tilt.drawables]

@@ -28,6 +28,8 @@ SIZE_PRESETS: dict[str, tuple[int, int]] = {
     "large": (480, 720),
 }
 
+_DEVICE_DRIVERS = ("mic_lipsync", "webcam_tracking")
+
 PET_IDLE_CYCLE_DURATION_S: float = 4.0
 """Override the puppet module's 8s default for the desktop overlay.
 On the desktop the pet is decorative and benefits from livelier
@@ -106,10 +108,7 @@ class PetHostMixin:
         self._persist_driver("idle_motion", bool(enabled))
 
     def _persist_driver(self, key: str, value: bool) -> None:
-        drivers = dict(self._settings.get("drivers", {}))
-        drivers[key] = bool(value)
-        self._settings["drivers"] = drivers
-        self._persist(drivers=drivers)
+        self._persist(drivers={**self.setting("drivers", {}), key: bool(value)})
 
     def _persist(self, **fields: Any) -> None:
         """Thread the pet's own id through :func:`pet_settings.update`
@@ -131,7 +130,9 @@ class PetHostMixin:
         self._persist(**fields)
 
     def setting(self, key: str, default: Any) -> Any:
-        return self._settings.get(key, default)
+        """The saved value now. ``_settings`` is only the state at construction:
+        the tab, plugins and other characters write to the same store."""
+        return pet_settings.load(self._pet_id).get(key, default)
 
     def persist_driver(self, key: str, value: bool) -> None:
         self._persist_driver(key, value)
@@ -196,6 +197,30 @@ class PetHostMixin:
         if drivers.get("idle_minigame"):
             self.set_idle_minigame_enabled(True)
 
+    def _restore_hotkeys(self) -> None:
+        """Listen for the global hotkeys again when they were on last session."""
+        if self._settings.get("hotkeys_enabled"):
+            self.set_hotkeys_enabled(True)
+
+    def reload_settings(self) -> None:
+        """Apply this pet's saved settings to the running window, after another
+        character's settings were copied into them. Microphone and camera are
+        only ever turned off here; starting them stays the user's own action."""
+        saved = pet_settings.load(self._pet_id)
+        self.set_size_preset(saved["size_preset"])
+        self.set_pet_opacity(saved["opacity"])
+        self.set_snap_threshold(saved["snap_threshold"])
+        for key in ("click_through", "anchor_locked", "always_on_bottom",
+                    "hide_on_fullscreen", "speech_enabled", "click_sfx_enabled"):
+            getattr(self, f"set_{key}")(saved[key])
+        for key, wanted in saved["drivers"].items():
+            setter = getattr(self, f"set_{key}_enabled", None)
+            if setter is not None and (not wanted or key not in _DEVICE_DRIVERS):
+                setter(wanted)
+        self._shadow.apply_initial()
+        if not (saved["script_path"] and self.load_script_file(saved["script_path"])):
+            self.reset_script_to_default()
+
     # =====================================================================
     # Size presets
     # =====================================================================
@@ -210,7 +235,7 @@ class PetHostMixin:
         new_geom.moveCenter(old_centre)
         self.setGeometry(new_geom)
         self._apply_edge_snap()
-        self._persist(size_preset=preset)
+        self._persist(size_preset=preset, **pet_placement.placement_fields(self))
 
     def _current_size_preset(self) -> str:
         w, h = self.width(), self.height()
@@ -225,6 +250,3 @@ class PetHostMixin:
 
     def _restore_position(self) -> None:   # pragma: no cover - Qt geometry
         pet_placement.restore_position(self)
-
-    def _current_screen_name(self) -> str:   # pragma: no cover - Qt geometry
-        return pet_placement.current_screen_name(self)

@@ -4,9 +4,9 @@ Frames are sampled at exact times ``start + i / fps`` from a snapshot of the
 document, never from a GUI timer, so the frame count and every sampled
 value depend only on the settings. Physics runs in its own engine with a
 fixed step: it first settles for ``physics_warmup`` seconds at the first
-frame's pose, then advances exactly one frame interval (in fixed sub-steps)
-per frame. The offline path has no randomness; ``seed`` is recorded with the
-job so a future random feature can be reproduced.
+frame's pose, then advances in fixed sub-steps up to each frame's time. The
+offline path has no randomness; ``seed`` is recorded with the job so a future
+random feature can be reproduced.
 
 Rendering is injected (``render(values) -> HxWx4 uint8``), so the planning,
 evaluation, encoding and job logic run and are tested without OpenGL; the
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import shutil
 import tempfile
 from collections.abc import Callable, Iterator
@@ -31,6 +32,7 @@ import numpy as np
 
 from rigora.puppet.composition import sample_composition
 from rigora.puppet.document import Motion, PuppetDocument
+from rigora.puppet.encoders import VIDEO_EXTENSIONS, open_writer
 from rigora.puppet.motion_sampler import sample_motion
 from rigora.puppet.physics import PhysicsEngine
 from rigora.puppet.runtime import default_parameter_values
@@ -150,7 +152,8 @@ class FrameSource:
         sound = self.motion.sound_path if self.motion is not None else None
         self.sound_path = sound if sound and Path(sound).is_file() else None
         self.missing_sound = bool(sound) and self.sound_path is None
-        self._physics_time: float | None = None
+        self._physics_start: float | None = None
+        self._physics_steps = 0
         self._outputs: dict[str, float] = {}
 
     def driven(self, t: float) -> dict[str, float]:
@@ -161,8 +164,7 @@ class FrameSource:
             values.update(sample_composition(self.document, self.composition, t))
         return values
 
-    def _advance(self, values: dict[str, float], seconds: float) -> None:
-        steps = int(round(seconds / PHYSICS_STEP))
+    def _advance(self, values: dict[str, float], steps: int) -> None:
         for _ in range(steps):
             self._outputs = self.physics.step(PHYSICS_STEP, values) or self._outputs
 
@@ -170,17 +172,44 @@ class FrameSource:
         """Values for frame time ``t``; frames must be requested in order."""
         driven = self.driven(t)
         if self.physics.chain_ids():
-            if self._physics_time is None:
-                self._advance(driven, warmup)
+            if self._physics_start is None:
+                self._physics_start = t
+                self._advance(driven, round(warmup / PHYSICS_STEP))
             else:
-                self._advance(driven, t - self._physics_time)
-            self._physics_time = t
+                # Counted from the first frame: rounding every frame on its own would
+                # run physics fast or slow at rates that do not divide 120.
+                due = round((t - self._physics_start) / PHYSICS_STEP)
+                self._advance(driven, due - self._physics_steps)
+                self._physics_steps = due
         return {**driven, **self._outputs}
 
 
 # ---------------------------------------------------------------------------
 # Output
 # ---------------------------------------------------------------------------
+
+
+_FRAME_NAME = re.compile(r"frame_\d{5,}\.png")
+
+
+def output_path(path: Path, format_name: str) -> Path:
+    """``path`` as the format needs it: its extension replaces another video
+    extension and is appended to anything else, so ``walk v1.2`` keeps its name."""
+    extension = encoder_capabilities()[format_name]["extension"]
+    suffix = path.suffix.lower()
+    if not extension or suffix == extension:
+        return path
+    if suffix in VIDEO_EXTENSIONS:
+        return path.with_suffix(extension)
+    return path.with_name(path.name + extension)
+
+
+def _check_kind(path: Path, format_name: str) -> None:
+    """Refuse a file where a folder is needed, and the reverse, before rendering."""
+    if format_name == "png_sequence" and path.is_file():
+        raise FileExistsError(f"{path} is a file; a PNG sequence needs a folder")
+    if format_name != "png_sequence" and path.is_dir():
+        raise IsADirectoryError(f"{path} is a folder; {format_name} needs a file name")
 
 
 def resolve_destination(path: Path, conflict: str) -> Path:
@@ -199,7 +228,7 @@ def resolve_destination(path: Path, conflict: str) -> Path:
 class _Writer:
     """Writes frames under a temporary name; :meth:`commit` moves it into place."""
 
-    def __init__(self, destination: Path, settings: ExportSettings,
+    def __init__(self, destination: Path, settings: ExportSettings, frames: int,
                  audio: str | None = None) -> None:
         self.destination = destination
         self.settings = settings
@@ -209,15 +238,12 @@ class _Writer:
         self.frames = 0
         self._video = None
         if settings.format != "png_sequence":
-            import imageio.v2 as imageio
-            target = self.temporary / ("out" + destination.suffix)
-            kwargs: dict = {"fps": settings.fps}
-            if settings.format == "gif":
-                kwargs = {"duration": 1.0 / settings.fps, "loop": 0}
-            elif audio is not None:
-                kwargs.update(audio_path=audio, output_params=["-shortest"],
-                              audio_codec="aac" if settings.format == "mp4" else "libopus")
-            self._video = imageio.get_writer(str(target), **kwargs)
+            try:
+                self._video = open_writer(self.temporary / ("out" + destination.suffix),
+                                          settings.fps, frames=frames, audio=audio)
+            except BaseException:
+                self.discard()
+                raise
 
     def add(self, frame: np.ndarray) -> None:
         if frame.shape != (self.settings.height, self.settings.width, 4):
@@ -240,12 +266,21 @@ class _Writer:
                 raise OSError("the encoder produced no file")
             produced.replace(self.destination)
         else:
-            if self.destination.exists():
-                shutil.rmtree(self.destination)
-            self.temporary.replace(self.destination)
-            return self.destination
+            self._replace_frames()
         self.discard()
         return self.destination
+
+    def _replace_frames(self) -> None:
+        """Swap an earlier export's frames for the new ones. Anything else in the
+        folder is not ours and stays."""
+        if not self.destination.exists():
+            self.temporary.replace(self.destination)
+            return
+        for old in list(self.destination.iterdir()):
+            if _FRAME_NAME.fullmatch(old.name):
+                old.unlink()
+        for new in list(self.temporary.iterdir()):
+            new.replace(self.destination / new.name)
 
     def discard(self) -> None:
         if self._video is not None:
@@ -288,10 +323,9 @@ def run_steps(job: ExportJob, render: Render, *, cancelled: Callable[[], bool]) 
     problems = validate_settings(settings, job.source.duration)
     if problems:
         raise ValueError("; ".join(problems))
-    extension = encoder_capabilities()[settings.format]["extension"]
-    target = job.target if job.target.suffix or not extension else job.target.with_suffix(
-        extension)
-    destination = resolve_destination(target, settings.conflict)
+    destination = resolve_destination(output_path(job.target, settings.format),
+                                      settings.conflict)
+    _check_kind(destination, settings.format)
     times = frame_times(settings, job.source.duration)
     job.total = len(times)
     audio = None
@@ -302,7 +336,7 @@ def run_steps(job: ExportJob, render: Render, *, cancelled: Callable[[], bool]) 
             job.notes.append("sound is only included when the range starts at 0")
         else:
             audio = job.source.sound_path
-    writer = _Writer(destination, settings, audio)
+    writer = _Writer(destination, settings, len(times), audio)
     try:
         for index, t in enumerate(times):
             if cancelled():
@@ -324,11 +358,14 @@ class ExportQueue:
     """Runs export jobs one at a time; each :meth:`step` renders one frame so a
     GUI timer can drive it without freezing the editor."""
 
-    def __init__(self, render: Render | None = None, *, render_factory=None) -> None:
+    def __init__(self, render: Render | None = None, *, render_factory=None,
+                 on_added: Callable[[], None] | None = None) -> None:
         """``render`` draws every job; ``render_factory(job)`` instead makes a
-        renderer per job (closed with its ``close()`` when the job ends)."""
+        renderer per job (closed with its ``close()`` when the job ends).
+        ``on_added`` is called for every queued job, retries included."""
         self.render = render
         self.render_factory = render_factory
+        self._on_added = on_added
         self._renderer = None
         self.jobs: list[ExportJob] = []
         self._active: tuple[ExportJob, Iterator[int]] | None = None
@@ -336,6 +373,8 @@ class ExportQueue:
 
     def add(self, job: ExportJob) -> ExportJob:
         self.jobs.append(job)
+        if self._on_added is not None:
+            self._on_added()
         return job
 
     def cancel(self, job_id: str) -> None:
@@ -363,8 +402,8 @@ class ExportQueue:
             job.state = RUNNING
             try:
                 renderer = self.render_factory(job) if self.render_factory else self.render
-            except (RuntimeError, OSError) as exc:
-                job.state, job.error = FAILED, str(exc)
+            except Exception as exc:   # noqa: BLE001 - GL and driver errors vary
+                _fail(job, exc)
                 return True
             self._renderer = renderer
             self._active = (job, run_steps(job, renderer,
@@ -377,8 +416,8 @@ class ExportQueue:
             job.state = DONE
         except ExportCancelledError:
             job.state, job.error = CANCELLED, "cancelled"
-        except (ValueError, OSError, RuntimeError) as exc:
-            job.state, job.error = FAILED, str(exc)
+        except Exception as exc:   # noqa: BLE001 - encoder and GL errors vary
+            _fail(job, exc)
         self._finish_active()
         return True
 
@@ -405,6 +444,13 @@ class ExportQueue:
 
     def _job(self, job_id: str) -> ExportJob:
         return next(j for j in self.jobs if j.id == job_id)
+
+
+def _fail(job: ExportJob, exc: Exception) -> None:
+    """Record any failure on the job: one that escaped would leave the job looking
+    unfinished, and the next step would then report it as done."""
+    logger.warning("export %s failed", job.label(), exc_info=exc)
+    job.state, job.error = FAILED, str(exc) or type(exc).__name__
 
 
 def _fresh_source(source: FrameSource) -> FrameSource:

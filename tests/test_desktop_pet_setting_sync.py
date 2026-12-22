@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QCheckBox, QComboBox
+from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QSlider, QSpinBox
 
 from rigora.desktop_pet import pet_workspace as ws_mod
 from rigora.desktop_pet.pet_window import PetWindow
@@ -73,9 +73,21 @@ def test_a_size_change_moves_the_combo(qapp):
     assert tab.toggled == []
 
 
+def test_opacity_and_snap_move_their_controls_without_saving_again(qapp):
+    tab = _tab(qapp)
+    tab._opacity_slider, tab._snap_spin, tab._opacity_label = QSlider(), QSpinBox(), QLabel()  # noqa: SLF001
+    tab._opacity_slider.setRange(10, 100)  # noqa: SLF001
+    for control in (tab._opacity_slider, tab._snap_spin):  # noqa: SLF001
+        control.valueChanged.connect(tab.toggled.append)
+    _changed(tab, "opacity", 0.29)
+    _changed(tab, "snap_threshold", 40)
+    assert (tab._opacity_slider.value(), tab._opacity_label.text()) == (29, "29%")  # noqa: SLF001
+    assert tab._snap_spin.value() == 40 and tab.toggled == []  # noqa: SLF001
+
+
 def test_other_settings_are_ignored(qapp):
     tab = _tab(qapp)
-    _changed(tab, "opacity", 0.5)
+    _changed(tab, "llm_model", "other")
     _changed(tab, "drivers", "not a dict")
     assert tab.toggled == []
     assert tab.tray == []

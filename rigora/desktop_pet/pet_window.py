@@ -24,6 +24,7 @@ Every user-tweakable knob round-trips through
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -158,12 +159,10 @@ class PetWindow(
         # ``"default"`` (preserves the single-pet schema); any other
         # id gets its own slot.
         self._pet_id: str = str(pet_id)
-        # Snapshot the persisted state once at startup so every
-        # subsystem we wire up below can read its initial value
-        # from the same dict. ``settings.load()`` is cheap (pure
-        # python dict copy + clamp), but caching it avoids a
-        # subtle bug where two consecutive ``load()`` calls in
-        # this ctor could observe each other's writes.
+        # The state at startup, so every subsystem wired up below
+        # reads its initial value from the same dict even though
+        # restoring one writes settings. Later reads go through
+        # :meth:`setting`, which asks the store.
         self._settings = pet_settings.load(self._pet_id)
         self._init_window_chrome()
         self._init_canvas()
@@ -175,6 +174,10 @@ class PetWindow(
         # the workspace tab having re-ticked its checkboxes.
         self._restore_position()
         self._restore_drivers()
+        self._restore_hotkeys()
+        # Nothing to animate until the first show.
+        self.setting_changed.connect(self._keep_hidden_drivers_paused)
+        self._pause_hidden_drivers()
 
     def _init_window_chrome(self) -> None:
         """Apply window flags, translucency, drop-accept, size and
@@ -255,7 +258,8 @@ class PetWindow(
         self._script_tick.timeout.connect(self._on_script_tick)
         self._script_tick.timeout.connect(self._apply_frame_pacing)
         self._pacer = FramePacer()
-        self._paused_while_hidden: list[QTimer] = []
+        self._paused_while_hidden: dict[QTimer, Callable[[], bool]] = {}
+        self._motion_paused_while_hidden = False
 
     def _init_feature_controllers(self) -> None:
         """Wire the fullscreen detector plus the integration /
@@ -338,10 +342,13 @@ class PetWindow(
         # white silhouettes on a black backdrop while the GL thread
         # is still wiring up the texture cache.
         call_later(50, self._canvas, self._canvas.update)
+        if self._start_rule_pending:
+            call_later(0, self, self._run_start_rule)
         self.visibility_changed.emit(True)
 
     def hideEvent(self, event) -> None:   # pragma: no cover - Qt UI
         super().hideEvent(event)
+        self._interaction.cancel()
         # Stop the tick timer so the dormant pet doesn't repaint.
         self._tick.stop()
         self._script_tick.stop()
@@ -362,28 +369,40 @@ class PetWindow(
         if interval is not None and self._tick.interval() != interval:
             self._tick.setInterval(interval)
 
-    def _driver_timers(self) -> list[QTimer]:
-        """Timers of the drivers that only move the rig (no point while hidden)."""
-        timers = []
-        for driver in (self._idle_driver, self._idle_cycler, self._mouse_gaze):
-            timer = getattr(driver, "_timer", None) if driver is not None else None
-            if timer is not None:
-                timers.append(timer)
-        blink = getattr(self._input_engine, "_blink_timer", None)
-        if blink is not None:
-            timers.append(blink)
+    def _driver_timers(self) -> dict[QTimer, Callable[[], bool]]:
+        """Timers of the drivers that only move the rig (no point while hidden),
+        each with the check whether its driver is still switched on."""
+        drivers = (self._idle_driver, self._idle_cycler, self._mouse_gaze,
+                   self._music_rhythm.driver, self._idle_minigame.driver)
+        timers = {d._timer: d.is_enabled for d in drivers if d is not None}   # noqa: SLF001
+        timers[self._input_engine._blink_timer] = self._input_engine.blink_enabled   # noqa: SLF001
         return timers
 
     def _pause_hidden_drivers(self) -> None:
-        for timer in self._driver_timers():
+        """Stop animating a pet nobody sees, unless its virtual camera is streaming."""
+        if self.isVisible() or self.virtual_camera_enabled():
+            return
+        for timer, wanted in self._driver_timers().items():
             if timer.isActive():
                 timer.stop()
-                self._paused_while_hidden.append(timer)
+                self._paused_while_hidden[timer] = wanted
+        if self._motion_player.is_playing():
+            self._motion_player.pause()
+            self._motion_paused_while_hidden = True
+
+    def _keep_hidden_drivers_paused(self, key: str, _value: object) -> None:
+        """A driver switched on while the pet is hidden waits for the next show."""
+        if key == "drivers":
+            self._pause_hidden_drivers()
 
     def _resume_hidden_drivers(self) -> None:
-        paused, self._paused_while_hidden = self._paused_while_hidden, []
-        for timer in paused:
-            timer.start()
+        paused, self._paused_while_hidden = self._paused_while_hidden, {}
+        for timer, wanted in paused.items():
+            if wanted():
+                timer.start()
+        if self._motion_paused_while_hidden:
+            self._motion_paused_while_hidden = False
+            self._motion_player.play()
 
     def resource_stats(self) -> dict:
         return resource_stats(self)

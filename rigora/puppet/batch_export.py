@@ -121,6 +121,7 @@ class BatchMotionExporter(QObject):
             return
         self._active = False
         self._record_seq += 1        # invalidate any pending stop-timer
+        self._player.pause()
         if self._recorder.is_recording():
             self._recorder.stop()
 
@@ -133,7 +134,9 @@ class BatchMotionExporter(QObject):
         motion = self._queue[self._index]
         self.progress.emit(self._index, self._total, motion.name)
         path = self._destinations[self._index]
-        # Drive the player to render this motion from frame 0.
+        # Drive the player to render this motion from frame 0. Unbinding first keeps
+        # the clip from starting with a fade out of the previous one.
+        self._player.set_motion(None)
         self._player.set_motion(motion)
         self._player.seek(0.0)
         self._player.play()

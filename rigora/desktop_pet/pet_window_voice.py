@@ -108,11 +108,23 @@ class PetVoiceMixin:
             return False
         self._script_engine.set_script(script)
         self._persist(script_path=str(path))
+        self._restart_behaviors()
+        if getattr(self, "_behavior_timers", None) is not None:
+            self._start_rule_pending = True
+            self._run_start_rule()
+        return True
+
+    def _restart_behaviors(self) -> None:
+        """Drop the actions the previous script still had waiting."""
         if getattr(self, "_behavior_timers", None) is not None:
             self.stop_behaviors()
             self.resume_behaviors()
+
+    def _run_start_rule(self) -> None:
+        """Fire a newly loaded script's ``start`` once the pet can be seen."""
+        if self._start_rule_pending and self.isVisible():
+            self._start_rule_pending = False
             self.fire_behavior("start")
-        return True
 
     def reset_script_to_default(self) -> None:
         """Drop the user script and revert to the built-in
@@ -120,6 +132,7 @@ class PetVoiceMixin:
         launch doesn't reload the now-rejected script."""
         self._script_engine.set_script(PetScript.default())
         self._persist(script_path="")
+        self._restart_behaviors()
 
     def script_engine(self) -> PetScriptEngine:
         """Test / advanced caller hook — exposes the engine so
@@ -137,6 +150,7 @@ class PetVoiceMixin:
             return
         try:
             self._script_engine.set_script(load_script(path))
+            self._start_rule_pending = True
         except PetScriptError as exc:
             logger.info("ignoring stale pet script %s: %s", path, exc)
 

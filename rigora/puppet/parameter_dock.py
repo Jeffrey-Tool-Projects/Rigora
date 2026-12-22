@@ -104,6 +104,14 @@ class ParameterDock(QDockWidget):
 
     def preview_key(self, param_id: str, value: float) -> None:
         """Show a key form by moving the parameter to the key's value."""
+        document = self._canvas.document()
+        param = document.parameter(param_id) if document is not None else None
+        slider = self._sliders.get(param_id)
+        if param is not None and slider is not None:
+            slider.blockSignals(True)       # its steps are coarser than the key
+            slider.setValue(_value_to_step(param, value))
+            slider.blockSignals(False)
+            self._value_labels[param_id].setText(_format_value(value))
         submit_values(self._canvas, "manual", {param_id: value}, force=True)
         self.value_changed.emit(param_id, value)
 

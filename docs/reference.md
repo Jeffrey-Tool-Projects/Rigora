@@ -33,7 +33,10 @@ Every command writes only to the `--destination` it is given. An existing file
 is kept unless `--overwrite` is passed, and files are written atomically, so a
 failed or cancelled command leaves the previous file untouched. Results are
 JSON on standard output; diagnostics go to standard error. With `--json` a
-failure is also printed as `{"error": {"code": ..., "message": ...}}`.
+failure is also printed as `{"error": {"code": ..., "message": ...}}`. Inputs
+are checked against the same schema MCP publishes, and a value outside it is
+`invalid_input`. Overwriting a PNG sequence replaces its `frame_NNNNN.png` files
+and leaves anything else in that folder alone.
 
 | Exit status | Meaning | Error code |
 | --- | --- | --- |
@@ -58,6 +61,9 @@ the executable from the environment where Rigora is installed.
 | `psd_preview`, `puppet_from_psd`, `cubism_preview`, `rig_doctor`, `update_art`, `motion_compress`, `bake_composition`, `export_animation` | The same inputs as the commands above, by their long option names |
 | `job_start` | `command`; optional `arguments` and `request_id` |
 | `job_status`, `job_cancel`, `job_result` | `job_id` |
+
+Jobs belong to the server: when its standard input closes, running exports are
+cancelled and other running jobs get ten seconds to finish.
 
 The server communicates over standard input and output rather than opening a
 network listener. The CLI and MCP share their operation definitions and their

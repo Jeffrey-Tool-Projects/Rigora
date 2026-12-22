@@ -18,7 +18,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rigora.puppet.cubism_import_common import CubismFormatError, _read_json
+from rigora.puppet.cubism_import_common import (
+    CubismFormatError,
+    _read_json,
+    malformed_as_cubism_error,
+)
 from rigora.puppet.cubism_import_model import (
     _load_motion_entry,
     _load_referenced_expressions,
@@ -86,6 +90,7 @@ class CubismBundle:
 # ---------------------------------------------------------------------------
 
 
+@malformed_as_cubism_error
 def load_model3(path: str | Path) -> CubismBundle:
     """Read a Cubism ``.model3.json`` and resolve every referenced
     motion / expression file relative to its directory.

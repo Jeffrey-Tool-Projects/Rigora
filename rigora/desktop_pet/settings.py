@@ -13,7 +13,9 @@ desktop pet inherits the global multi-profile / autosave story.
 """
 from __future__ import annotations
 
+import copy
 import logging
+import math
 from typing import Any
 
 from rigora.system.settings import user_setting_dict
@@ -221,19 +223,43 @@ def _deep_copy_defaults() -> dict[str, Any]:
 
 
 def _merge_into(target: dict[str, Any], source: dict[str, Any]) -> None:
-    """One-level-deep merge — top-level keys overwrite, nested
-    dicts (``drivers``) merge so an older settings file that
-    doesn't know about a new driver still gets the new
-    driver's default."""
+    """Top-level keys overwrite. ``drivers`` alone merges, so an older
+    settings file that doesn't know about a new driver still gets the
+    new driver's default; merging the others would bring back a hotkey
+    or sound path the user removed. Containers are copied, so changing
+    a loaded setting never reaches the store without a save."""
     for key, value in source.items():
         if (
-            key in target
-            and isinstance(target[key], dict)
+            key == "drivers"
+            and isinstance(target.get(key), dict)
             and isinstance(value, dict)
         ):
             target[key].update(value)
         else:
-            target[key] = value
+            target[key] = copy.deepcopy(value)
+
+
+def _number(value: Any, default: float, low: float, high: float) -> float:
+    """``value`` within ``low``..``high``; ``default`` unless it is a finite number."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return max(low, min(high, number)) if math.isfinite(number) else default
+
+
+def _is_pair(value: Any) -> bool:
+    return (isinstance(value, list | tuple) and len(value) == 2
+            and all(isinstance(v, int | float) and math.isfinite(v) for v in value))
+
+
+# (key, lowest, highest) of the plain number settings. Opacity stops at 0.1 so the
+# pet never becomes fully invisible and unfindable; a snap threshold of 0 is off.
+_NUMBERS = (("opacity", 0.1, 1.0), ("snap_threshold", 0, 200), ("click_sfx_volume", 0.0, 1.0),
+            ("pet_shadow_opacity", 0.0, 1.0), ("pet_shadow_scale", 0.0, 2.0))
+_STRINGS = ("last_rig_path", "script_path", "screen_name", "llm_base_url", "llm_model",
+            "llm_persona")
+_MAPPINGS = ("hotkeys", "click_sfx_paths")
 
 
 def _clamped(settings: dict[str, Any]) -> dict[str, Any]:
@@ -241,33 +267,18 @@ def _clamped(settings: dict[str, Any]) -> dict[str, Any]:
     crash the pet on next launch. Anything out-of-spec gets
     reset to its default."""
     out = dict(settings)
-    # Opacity: 0.1 minimum so the pet never becomes fully
-    # invisible-and-unfindable; 1.0 maximum is physical.
-    try:
-        opacity = float(out.get("opacity", DEFAULTS["opacity"]))
-    except (TypeError, ValueError):
-        opacity = DEFAULTS["opacity"]
-    out["opacity"] = max(0.1, min(1.0, opacity))
-    # Snap threshold: 0 (disabled) up to 200 px (very sticky).
-    try:
-        snap = int(out.get("snap_threshold", DEFAULTS["snap_threshold"]))
-    except (TypeError, ValueError):
-        snap = DEFAULTS["snap_threshold"]
-    out["snap_threshold"] = max(0, min(200, snap))
+    for key, low, high in _NUMBERS:
+        out[key] = _number(out.get(key), DEFAULTS[key], low, high)
+    out["snap_threshold"] = int(out["snap_threshold"])
     # Size preset: known string or fall back.
     if out.get("size_preset") not in ("small", "medium", "large"):
         out["size_preset"] = DEFAULTS["size_preset"]
     # Position must be a 2-element list of ints; -1 means "no
     # saved position".
     pos = out.get("position")
-    if (
-        not isinstance(pos, list | tuple)
-        or len(pos) != 2
-        or not all(isinstance(v, int | float) for v in pos)
-    ):
-        out["position"] = list(DEFAULTS["position"])
-    else:
-        out["position"] = [int(pos[0]), int(pos[1])]
+    out["position"] = [int(v) for v in pos] if _is_pair(pos) else list(DEFAULTS["position"])
+    if "relative_position" in out and not _is_pair(out["relative_position"]):
+        del out["relative_position"]
     # Booleans coerce.
     for bool_key in (
         "click_through", "anchor_locked", "always_on_bottom",
@@ -283,11 +294,7 @@ def _clamped(settings: dict[str, Any]) -> dict[str, Any]:
         for driver in DEFAULTS["drivers"]:
             drivers[driver] = bool(drivers.get(driver, False))
     out["drivers"] = drivers
-    # Strings.
-    if not isinstance(out.get("last_rig_path"), str):
-        out["last_rig_path"] = ""
-    if not isinstance(out.get("script_path"), str):
-        out["script_path"] = ""
-    if not isinstance(out.get("screen_name"), str):
-        out["screen_name"] = ""
+    for key, kind in (*((k, str) for k in _STRINGS), *((k, dict) for k in _MAPPINGS)):
+        if not isinstance(out.get(key), kind):
+            out[key] = copy.copy(DEFAULTS[key])
     return out

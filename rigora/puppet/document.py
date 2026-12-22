@@ -91,6 +91,19 @@ class Drawable:
     per-vertex offsets here."""
 
 
+def forget_runtime_arrays(drawable: Drawable) -> None:
+    """Drop the arrays the runtime derived from ``drawable``'s geometry.
+
+    Call this after replacing vertices, weights or morphs, and on a copy whose
+    geometry will differ; otherwise the old shape keeps being drawn.
+    """
+    for name in [name for name in vars(drawable) if name.startswith("_np_")]:
+        delattr(drawable, name)
+    for morph in drawable.vertex_morphs or []:
+        for name in [name for name in morph if name.startswith("_np_")]:
+            del morph[name]
+
+
 # ---------------------------------------------------------------------------
 # Deformers
 # ---------------------------------------------------------------------------

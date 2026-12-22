@@ -14,20 +14,18 @@ import hashlib
 import io
 import logging
 import re
-import subprocess
 import zipfile
 from pathlib import Path
 from urllib.request import Request
 
 from PySide6.QtCore import QThread, Signal
 
+from rigora.dependencies.live_process import LiveProcessMixin
 from rigora.dependencies.python_finder import (
     _PYTHON_EXE_NAME,
     _embedded_python_dir,
-    _subprocess_kwargs,
     _verify_python,
 )
-from rigora.dependencies.subprocess_util import terminate_process
 
 logger = logging.getLogger("rigora.dependencies.pip_installer")
 
@@ -68,7 +66,7 @@ _PIP_FROM_WHEEL = (
 )
 _USER_AGENT = "Rigora/1.0"
 _UA_HEADERS = {"User-Agent": _USER_AGENT}
-_PROCESS_TIMEOUT_MSG = "Process timed out"
+_DOWNLOAD_CHUNK = 256 * 1024
 _PTH_NAME_RE = re.compile(r"python[0-9._]*\._pth")
 
 
@@ -77,7 +75,7 @@ def _matches_sha256(data: bytes, expected: str) -> bool:
     return hashlib.sha256(data).hexdigest() == expected
 
 
-class _DownloadPythonWorker(QThread):
+class _DownloadPythonWorker(LiveProcessMixin, QThread):
     """背景下載並安裝 Python embeddable package"""
     log = Signal(str)
     result_ready = Signal(bool, str)  # success, python_exe_path or error
@@ -122,7 +120,13 @@ class _DownloadPythonWorker(QThread):
             from rigora.dependencies import pip_installer
             req = Request(url, headers=_UA_HEADERS)
             with pip_installer._https_urlopen(req, timeout=120) as resp:
-                data = resp.read()
+                chunks = []
+                while chunk := resp.read(_DOWNLOAD_CHUNK):
+                    if self.isInterruptionRequested():
+                        self.result_ready.emit(False, "Download cancelled")
+                        return None
+                    chunks.append(chunk)
+                data = b"".join(chunks)
         except OSError as e:
             self.result_ready.emit(False, f"Failed to download {what}: {e}")
             return None
@@ -194,31 +198,3 @@ class _DownloadPythonWorker(QThread):
         finally:
             wheel_path.unlink(missing_ok=True)
         return True
-
-    def _run_with_live_output(
-        self, cmd: list[str], cwd: str | None = None, timeout: int = 600,
-    ) -> int:
-        """執行子程序並即時 emit 每一行輸出"""
-        kw = _subprocess_kwargs()
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            cwd=cwd,
-            **kw,
-        )
-        self._proc = proc
-        if self.isInterruptionRequested():
-            terminate_process(proc)
-        try:
-            for line in proc.stdout:
-                text = line.rstrip("\n\r")
-                if text:
-                    self.log.emit(text)
-            proc.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-            self.log.emit(_PROCESS_TIMEOUT_MSG)
-            return -1
-        return proc.returncode

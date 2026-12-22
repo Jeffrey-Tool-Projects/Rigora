@@ -39,6 +39,8 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from rigora.puppet.input_arbitration import release_source, submit_values
+from rigora.puppet.mouse_gaze_driver import smoothed_value
 from rigora.puppet.standard_params import (
     PARAM_ANGLE_Z,
     PARAM_BODY_ANGLE_Z,
@@ -117,14 +119,8 @@ def compute_envelope(audio_block) -> float:
 def smooth_envelope(
     current: float, target: float, *, dt_s: float, tau_s: float,
 ) -> float:
-    """Exponential-decay smoothing — same shape as the mouse-gaze
-    driver. ``tau_s <= 0`` or ``dt_s <= 0`` snaps to the target so
-    callers can opt out of smoothing or recover from a stalled
-    clock without a special code path."""
-    if tau_s <= 0.0 or dt_s <= 0.0:
-        return float(target)
-    alpha = 1.0 - math.exp(-float(dt_s) / float(tau_s))
-    return float(current) + (float(target) - float(current)) * alpha
+    """The exponential decay of :func:`~rigora.puppet.mouse_gaze_driver.smoothed_value`."""
+    return smoothed_value(current, target, dt_s=dt_s, tau_s=tau_s)
 
 
 def envelope_to_sway(
@@ -431,7 +427,8 @@ class MusicRhythmDriver(QObject):
             if pid in canvas_values
         }
         if batch:
-            self._canvas.set_parameter_values(batch)
+            submit_values(self._canvas, "music", batch)
+        release_source(self._canvas, "music")
 
     # ---- audio callback (background thread) -----------------------
 
@@ -476,4 +473,4 @@ class MusicRhythmDriver(QObject):
         canvas_values = self._canvas.parameter_values()
         batch = {pid: v for pid, v in targets.items() if pid in canvas_values}
         if batch:
-            self._canvas.set_parameter_values(batch)
+            submit_values(self._canvas, "music", batch)

@@ -334,3 +334,68 @@ def test_format_error_is_value_error_and_reexported():
     for name in ("_read_json", "_load_motion_entry", "_consume_segment",
                  "_CUBISM_BEZIER", "_CUBISM_LINEAR"):
         assert hasattr(cubism_import, name)
+
+
+@pytest.mark.parametrize("load,data", [
+    (load_exp3, {"Parameters": [{"Value": 1}]}),
+    (load_exp3, {"Parameters": [{"Id": "P", "Value": None}]}),
+    (load_exp3, []),
+    (load_motion3, {"Meta": {"Duration": "1s"}}),
+    (load_motion3, {"Curves": [None]}),
+    (load_physics3, {"PhysicsSettings": ["x"]}),
+    (load_pose3, {"Groups": 5}),
+    (load_cdi3, {"Parts": 5}),
+    (load_model3, {"FileReferences": ["x"]}),
+])
+def test_content_of_the_wrong_shape_is_a_format_error(tmp_path, load, data):
+    path = tmp_path / "bad.json"
+    _write(path, data)
+    with pytest.raises(CubismFormatError, match="bad.json"):
+        load(path)
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e999"])
+def test_numbers_that_could_not_be_saved_are_refused(tmp_path, number):
+    path = tmp_path / "bad.json"
+    path.write_text('{"Meta": {"Duration": ' + number + "}}", encoding="utf-8")
+    with pytest.raises(CubismFormatError):
+        load_motion3(path)
+
+
+def test_a_motion_list_of_the_wrong_kind_is_ignored(tmp_path):
+    path = tmp_path / "m.model3.json"
+    _write(path, {"FileReferences": {"Motions": []}})
+    assert load_model3(path).motions == []
+
+
+def test_native_conversion_skips_a_broken_motion_and_keeps_the_rest(tmp_path, caplog):
+    from rigora.puppet.cubism_native_bundle import _attach_cubism_bundle
+    good = {"Meta": {"Duration": 1}, "Curves": []}
+    _write(tmp_path / "good.motion3.json", good)
+    _write(tmp_path / "bad.motion3.json", {"Meta": {"Duration": "x"}})
+    _write(tmp_path / "motions" / "orphan.motion3.json", good)
+    _write(tmp_path / "motions" / "broken.motion3.json", [])
+    _write(tmp_path / "smile.exp3.json", {"Parameters": []})
+    doc = PuppetDocument()
+    _attach_cubism_bundle(doc, {"FileReferences": {
+        "Motions": {"Idle": [{"File": "good.motion3.json"}, {"File": "bad.motion3.json"}]},
+        "Expressions": [{"File": "smile.exp3.json"}]}}, tmp_path)
+    assert [(m.name, m.group) for m in doc.motions] == [("Idle/good", "Idle"), ("orphan", "Idle")]
+    assert [e.name for e in doc.expressions] == ["smile"]
+    assert "bad.motion3.json" in caplog.text and "broken.motion3.json" in caplog.text
+
+
+@pytest.mark.parametrize("at_rest,opacity", [(True, 0.5), (False, 1.0)])
+def test_a_visibility_curve_keeps_a_visible_parts_own_opacity(at_rest, opacity):
+    from rigora.puppet.cubism_native_bridge import ParameterInfo
+    from rigora.puppet.cubism_native_morphs import _emit_opacity_curve
+    from rigora.puppet.document import Drawable
+    drawable = Drawable("d", "t", [], [], [], visible=at_rest, opacity=0.5 if at_rest else 0.0)
+    _emit_opacity_curve(drawable, ParameterInfo("P", 0.0, 1.0, 0.0), at_rest, True, not at_rest)
+    assert drawable.visible and drawable.opacity == opacity
+
+
+def test_a_library_without_the_cubism_functions_is_a_bridge_error():
+    from rigora.puppet.cubism_native_bridge import CubismBridgeError, _bind_signatures
+    with pytest.raises(CubismBridgeError, match="csm"):
+        _bind_signatures(object())

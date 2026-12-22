@@ -19,7 +19,7 @@ Imervue and FrontEngine are consumers. No Rigora runtime module imports Imervue.
 | `rigora.commands` | Four headless operation handlers shared with embedding applications |
 | `rigora.command_ops` | Shared import, repair, motion and export operations behind the CLI and MCP, with stable error codes and exit statuses |
 | `rigora.command_jobs` | Long commands as child-process jobs with progress, cancel and idempotent request ids |
-| `rigora.command_registry` | CLI and MCP operation metadata and input schemas |
+| `rigora.command_registry` | CLI and MCP operation metadata and input schemas; `run` validates and runs a command for both |
 | `rigora.host_api` | Versioned interface (1.0) for embedding applications |
 | `rigora.cli` | `rigora` command line |
 | `rigora.mcp_server` | `rigora-mcp` standard-input/output server |
@@ -31,6 +31,8 @@ motion playback, idle and gaze drivers) write through
 parameter; `input_calibration` turns raw tracking into calibrated values;
 `device_supervisor` decides retries and restarts; `output_pump` sends frames
 to receivers on a worker with a bounded queue. All four cores are Qt-free.
+`live_service` holds the start, stop and frame-pacing rules shared by the
+virtual camera, NDI and VTS API services.
 
 `python -m rigora` opens the standalone application. The `rigora-editor` entry
 point does the same. `rigora` exposes headless commands plus `editor` and `mcp`.

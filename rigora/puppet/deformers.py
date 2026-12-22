@@ -92,7 +92,8 @@ def apply_skeleton_lbs(
             continue
         anchor = _xy(bone.get("anchor", (0.0, 0.0)))
         angle = float(bone.get("angle", 0.0))
-        rotated = _rotate(rest_vertices, anchor, angle)
+        # A bone at rest contributes the rest pose itself.
+        rotated = _rotate(rest_vertices, anchor, angle) if angle else rest_vertices
         blended += weights_arr[:, None] * rotated
         total += weights_arr
     no_influence = total <= 0.0
@@ -150,36 +151,33 @@ def _warp_bilinear(
     cols: int,
 ) -> np.ndarray:
     x_min, y_min, x_max, y_max = bounds
-    width = max(x_max - x_min, 1e-9)
-    height = max(y_max - y_min, 1e-9)
-    # Normalised coords inside the bounds, clipped so out-of-bounds
-    # vertices snap to the lattice edge (== unchanged motion).
-    inside = (
-        (vertices[..., 0] >= x_min) & (vertices[..., 0] <= x_max)
-        & (vertices[..., 1] >= y_min) & (vertices[..., 1] <= y_max)
-    )
+    xs, ys = vertices[..., 0], vertices[..., 1]
+    inside = (xs >= x_min) & (xs <= x_max) & (ys >= y_min) & (ys <= y_max)
+    # A warp usually covers its whole drawable; then no vertex needs masking out.
+    covers_all = bool(inside.all())
+    if not covers_all:
+        if not inside.any():
+            return vertices.copy()
+        xs, ys = xs[inside], ys[inside]
+    u = (xs - x_min) / max(x_max - x_min, 1e-9) * (cols - 1)
+    v = (ys - y_min) / max(y_max - y_min, 1e-9) * (rows - 1)
+    # Inside the bounds u and v are never negative; only the far edge needs a cap.
+    cell_x = np.minimum(u.astype(np.int64), cols - 2)
+    cell_y = np.minimum(v.astype(np.int64), rows - 2)
+    right = (u - cell_x)[:, None]
+    left = 1.0 - right
+    down = (v - cell_y)[:, None]
+
+    points = grid.reshape(-1, 2)
+    corner = cell_y * cols + cell_x     # top-left lattice point of each cell
+    top = points.take(corner, axis=0) * left + points.take(corner + 1, axis=0) * right
+    corner += cols                      # bottom-left
+    bottom = points.take(corner, axis=0) * left + points.take(corner + 1, axis=0) * right
+    mapped = (top * (1.0 - down) + bottom * down).astype(vertices.dtype, copy=False)
+    if covers_all:
+        return mapped
     out = vertices.copy()
-    if not inside.any():
-        return out
-    pts = vertices[inside]
-    u = (pts[..., 0] - x_min) / width * (cols - 1)
-    v = (pts[..., 1] - y_min) / height * (rows - 1)
-    cell_x = np.clip(u.astype(np.int64), 0, cols - 2)
-    cell_y = np.clip(v.astype(np.int64), 0, rows - 2)
-    fx = u - cell_x
-    fy = v - cell_y
-
-    p00 = grid[cell_y, cell_x]          # top-left
-    p10 = grid[cell_y, cell_x + 1]      # top-right
-    p01 = grid[cell_y + 1, cell_x]      # bottom-left
-    p11 = grid[cell_y + 1, cell_x + 1]  # bottom-right
-
-    fx_col = fx[:, None]
-    fy_col = fy[:, None]
-    top = p00 * (1.0 - fx_col) + p10 * fx_col
-    bot = p01 * (1.0 - fx_col) + p11 * fx_col
-    mapped = top * (1.0 - fy_col) + bot * fy_col
-    out[inside] = mapped.astype(out.dtype, copy=False)
+    out[inside] = mapped
     return out
 
 
@@ -247,8 +245,25 @@ def _lerp_value(va: Any, vb: Any, t: float) -> Any:
     if isinstance(va, int | float) and isinstance(vb, int | float):
         return float(va) * (1.0 - t) + float(vb) * t
     if isinstance(va, list) and isinstance(vb, list) and len(va) == len(vb):
-        return [_lerp_value(va[i], vb[i], t) for i in range(len(va))]
+        if len(va) > 1 and isinstance(va[0], list):
+            blended = _lerp_grid(va, vb, t)
+            if blended is not None:
+                return blended
+        return [_lerp_value(a, b, t) for a, b in zip(va, vb, strict=True)]
     return va
+
+
+def _lerp_grid(va: list, vb: list, t: float) -> list | None:
+    """Blend two equal-shaped nested lists of floats in one step — a warp lattice
+    is dozens of numbers per key and frame. ``None`` when they are anything else
+    (ragged, integers, labels) and need the element-wise rules."""
+    try:
+        a, b = np.asarray(va), np.asarray(vb)
+    except ValueError:
+        return None
+    if a.shape != b.shape or a.dtype != np.float64 or b.dtype != np.float64:
+        return None
+    return (a * (1.0 - t) + b * t).tolist()
 
 
 # ---------------------------------------------------------------------------

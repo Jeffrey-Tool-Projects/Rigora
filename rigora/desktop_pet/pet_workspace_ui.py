@@ -184,10 +184,10 @@ class PetWorkspaceUiMixin:
         self._opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self._opacity_slider.setMinimum(10)
         self._opacity_slider.setMaximum(100)
-        self._opacity_slider.setValue(int(float(settings["opacity"]) * 100))
+        self._opacity_slider.setValue(round(settings["opacity"] * 100))
         self._opacity_slider.valueChanged.connect(self._on_opacity_changed)
         row.addWidget(self._opacity_slider, 1)
-        self._opacity_label = QLabel(f"{int(float(settings['opacity']) * 100)}%")
+        self._opacity_label = QLabel(f"{self._opacity_slider.value()}%")
         self._opacity_label.setMinimumWidth(40)
         row.addWidget(self._opacity_label)
         return row

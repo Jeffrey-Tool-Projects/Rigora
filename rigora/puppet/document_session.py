@@ -1,10 +1,17 @@
-"""Qt-free authored document history, save points and stale-result detection."""
+"""Qt-free authored document history, save points and stale-result detection.
+
+A snapshot shares every record (drawable, motion, parameter, …) that did not
+change since the previous one, so a step costs what the edit touched rather
+than the whole rig. That is safe because snapshots are never handed out:
+restoring one copies it into the live document.
+"""
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass
+from itertools import chain
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -12,30 +19,56 @@ from uuid import uuid4
 from rigora.puppet.document import PuppetDocument
 from rigora.puppet.document_io import save_puppet
 
+_CACHE_PREFIX = "_np_"
+_SCALARS = frozenset({int, float, str, bytes, bool, type(None)})
+
 
 def authored_copy(document: PuppetDocument | None) -> PuppetDocument | None:
     """Copy authored fields without the runtime's disposable numpy caches."""
-    if document is None:
-        return None
-    result = deepcopy(document)
-    for drawable in result.drawables:
-        for name in list(vars(drawable)):
-            if name.startswith("_np_"):
-                delattr(drawable, name)
-        for morph in drawable.vertex_morphs or []:
-            for name in list(morph):
-                if name.startswith("_np_"):
-                    del morph[name]
-    return result
+    return _copy_authored(document)
+
+
+def _copy_authored(value):
+    """``deepcopy`` for authored data: immutable values are shared and lists of
+    numbers or points are copied in one step, which is what a rig mostly holds."""
+    kind = type(value)
+    if kind in _SCALARS:
+        return value
+    if kind is list:
+        return list(value) if _holds_only_scalars(value) else [_copy_authored(v) for v in value]
+    if kind is tuple:
+        return value if _SCALARS.issuperset(map(type, value)) \
+            else tuple(_copy_authored(v) for v in value)
+    if kind is dict:
+        return {key: _copy_authored(item) for key, item in value.items()
+                if not _is_cache(key)}
+    if is_dataclass(value):
+        copy = object.__new__(kind)
+        vars(copy).update({name: _copy_authored(item) for name, item in vars(value).items()
+                           if not _is_cache(name)})
+        return copy
+    return deepcopy(value)
+
+
+def _is_cache(name: object) -> bool:
+    return isinstance(name, str) and name.startswith(_CACHE_PREFIX)
+
+
+def _holds_only_scalars(values: list) -> bool:
+    """True for a flat list of scalars or of tuples of scalars (vertices, UVs)."""
+    kinds = set(map(type, values))
+    if kinds <= _SCALARS:
+        return True
+    return kinds == {tuple} and _SCALARS.issuperset(map(type, chain.from_iterable(values)))
 
 
 def documents_equal(left: PuppetDocument | None, right: PuppetDocument | None) -> bool:
     """Compare authored fields without copying geometry on each dirty check."""
     if left is None or right is None:
         return left is right
-    for field in fields(left):
-        a, b = getattr(left, field.name), getattr(right, field.name)
-        if field.name != "drawables":
+    for item in fields(left):
+        a, b = getattr(left, item.name), getattr(right, item.name)
+        if item.name != "drawables":
             if a != b:
                 return False
         elif len(a) != len(b) or any(not _drawable_equal(x, y) for x, y in zip(a, b, strict=True)):
@@ -44,9 +77,9 @@ def documents_equal(left: PuppetDocument | None, right: PuppetDocument | None) -
 
 
 def _drawable_equal(left, right) -> bool:
-    for field in fields(left):
-        a, b = getattr(left, field.name), getattr(right, field.name)
-        if field.name == "vertex_morphs":
+    for item in fields(left):
+        a, b = getattr(left, item.name), getattr(right, item.name)
+        if item.name == "vertex_morphs":
             a, b = (_authored_morphs(value) for value in (a, b))
         if a != b:
             return False
@@ -71,19 +104,71 @@ class EditState:
     document: PuppetDocument
     selection: str | None
     label: str = ""
+    sizes: dict[int, int] = field(default_factory=dict)
+    """Bytes held per record, keyed by ``id``; valid while this state keeps the
+    record alive. A record shared by several states has one entry."""
 
 
-def _memory_size(value: object, seen: set[int]) -> int:
-    if id(value) in seen:
-        return 0
-    seen.add(id(value))
+def _snapshot_document(
+    document: PuppetDocument, base: EditState | None,
+) -> tuple[PuppetDocument, dict[int, int]]:
+    """An authored copy of ``document`` that reuses equal records of ``base``."""
+    copy = object.__new__(type(document))
+    sizes: dict[int, int] = {}
+    known = base.sizes if base is not None else {}
+
+    def keep(record):
+        sizes[id(record)] = known.get(id(record)) or _memory_size(record)
+        return record
+
+    for item in fields(document):
+        value = getattr(document, item.name)
+        previous = getattr(base.document, item.name) if base is not None else None
+        if isinstance(value, list):
+            value = [keep(record) for record in _share_records(value, previous or [])]
+        elif isinstance(value, dict):       # texture bytes and display names are immutable
+            value = {key: keep(entry) for key, entry in value.items()}
+        else:
+            value = _copy_authored(value)
+        setattr(copy, item.name, value)
+    return copy, sizes
+
+
+def _share_records(records: list, previous: list) -> list:
+    """Copies of ``records``, except that an equal record of ``previous`` at the
+    same place, counted from either end, is used as it is. That covers edits,
+    insertions and removals."""
+    shift = len(previous) - len(records)
+    shared = []
+    for index, record in enumerate(records):
+        for candidate in {index, index + shift}:
+            if 0 <= candidate < len(previous) and _records_equal(record, previous[candidate]):
+                shared.append(previous[candidate])
+                break
+        else:
+            shared.append(_copy_authored(record))
+    return shared
+
+
+def _records_equal(left, right) -> bool:
+    if hasattr(left, "vertex_morphs") and type(left) is type(right):
+        return _drawable_equal(left, right)
+    return left == right
+
+
+def _memory_size(value: object) -> int:
     size = sys.getsizeof(value)
     if is_dataclass(value) and not isinstance(value, type):
-        return size + sum(_memory_size(getattr(value, f.name), seen) for f in fields(value))
+        return size + sum(_memory_size(getattr(value, f.name)) for f in fields(value))
     if isinstance(value, dict):
-        return size + sum(_memory_size(k, seen) + _memory_size(v, seen) for k, v in value.items())
+        return size + sum(_memory_size(k) + _memory_size(v) for k, v in value.items())
+    if isinstance(value, list) and _holds_only_scalars(value):
+        size += sum(map(sys.getsizeof, value))
+        if value and type(value[0]) is tuple:
+            size += sum(map(sys.getsizeof, chain.from_iterable(value)))
+        return size
     if isinstance(value, (list, tuple)):
-        return size + sum(_memory_size(item, seen) for item in value)
+        return size + sum(_memory_size(item) for item in value)
     return size
 
 
@@ -91,7 +176,7 @@ class DocumentSession:
     """One document's authored state; playback values belong to the canvas.
 
     Edits may use ``transaction`` or call ``checkpoint`` after a completed
-    gesture. Snapshots share immutable texture bytes through deepcopy. History
+    gesture. Snapshots share texture bytes and unchanged records. History
     is bounded by both count and retained bytes; an oversized edit remains
     dirty and saveable even when its undo state cannot fit the budget.
     """
@@ -132,7 +217,11 @@ class DocumentSession:
 
     @property
     def history_bytes(self) -> int:
-        return _memory_size([*self._undo, *self._redo], set()) if self._undo or self._redo else 0
+        """Bytes the undo and redo steps hold; a shared record counts once."""
+        sizes: dict[int, int] = {}
+        for state in (*self._undo, *self._redo):
+            sizes.update(state.sizes)
+        return sum(sizes.values())
 
     def bind(self, document: PuppetDocument | None, *, path: str | Path | None = None,
              saved: bool = False) -> None:
@@ -145,14 +234,18 @@ class DocumentSession:
         self._revision = 0
         self._saved = authored_copy(document) if saved else None
         self.saved_revision = self.revision if saved else None
+        self._current = None        # nothing of the previous document is shared
         self._current = self._snapshot()
         self._undo.clear()
         self._redo.clear()
 
-    def _snapshot(self, label: str = "") -> EditState | None:
+    def _snapshot(self, label: str = "", *, base: EditState | None = None) -> EditState | None:
+        """The live document as a history step; ``base`` is the step it most likely
+        resembles (the current one unless given)."""
         if self.document is None:
             return None
-        return EditState(authored_copy(self.document), self.selection, label)
+        document, sizes = _snapshot_document(self.document, base or self._current)
+        return EditState(document, self.selection, label, sizes)
 
     def select(self, selection: str | None) -> None:
         self.selection = selection
@@ -185,14 +278,14 @@ class DocumentSession:
                 break
 
     def _restore(self, state: EditState) -> None:
-        restored = deepcopy(state.document)
+        restored = authored_copy(state.document)
         if self.document is None:
             self.document = restored
         else:
-            for field in fields(restored):
-                setattr(self.document, field.name, getattr(restored, field.name))
+            for item in fields(restored):
+                setattr(self.document, item.name, getattr(restored, item.name))
         self.selection = state.selection
-        self._current = self._snapshot(state.label)
+        self._current = self._snapshot(state.label, base=state)
 
     def undo(self) -> bool:
         if self._transaction_depth:

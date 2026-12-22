@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import QPropertyAnimation, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QLabel, QWidget
 
 logger = logging.getLogger("rigora.desktop_pet.speech_bubble")
@@ -181,11 +181,17 @@ class SpeechBubble(QWidget):
         gap = 6
         x = self._anchor_rect.center().x() - self.width() // 2
         y = self._anchor_rect.top() - self.height() - gap
-        # Push the bubble back inside the parent rect if anchor
-        # is near the top of the screen — better to overlap the
-        # pet than disappear off-screen.
-        if y < 0:
-            y = self._anchor_rect.top() + gap
+        # Keep the bubble on the pet's screen, which need not start at
+        # 0: another monitor can lie above or to the left. Near the
+        # top it overlaps the pet rather than disappearing.
+        screen = QGuiApplication.screenAt(self._anchor_rect.center()) \
+            or QGuiApplication.primaryScreen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            if y < area.top():
+                y = self._anchor_rect.top() + gap
+            x = max(area.left(), min(x, area.right() + 1 - self.width()))
+            y = max(area.top(), min(y, area.bottom() + 1 - self.height()))
         self.move(x, y)
 
     def _start_fade(self) -> None:

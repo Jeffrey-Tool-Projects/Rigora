@@ -182,6 +182,9 @@ class _Media:
     def position(self):
         return self.pos
 
+    def duration(self):
+        return 0
+
     def playbackState(self):  # noqa: N802
         return self.state
 
@@ -242,7 +245,8 @@ def test_motion_dock_tooltip_describes_the_take(qapp):
         Motion("hand", 1.0)])
     items = []
     dock = SimpleNamespace(_list=SimpleNamespace(clear=items.clear, addItem=items.append),
-                           _canvas=SimpleNamespace(document=lambda: document))
+                           _canvas=SimpleNamespace(document=lambda: document),
+                           _follow_document=lambda _document: None)
     MotionDock._rebuild_motions(dock)   # noqa: SLF001
     recorded, hand = items
     assert recorded.toolTip().startswith("record · ")

@@ -39,6 +39,13 @@ def _tr(key: str, fallback: str, **fmt) -> str:
     return language_wrapper.language_word_dict.get(key, fallback).format(**fmt)
 
 
+def _row(*widgets: QWidget) -> QHBoxLayout:
+    row = QHBoxLayout()
+    for widget in widgets:
+        row.addWidget(widget)
+    return row
+
+
 class ExportDialog(QDialog):
     """Pick a motion or composition, set the export, and watch the queue."""
 
@@ -52,25 +59,39 @@ class ExportDialog(QDialog):
         self.resize(760, 620)
         layout = QVBoxLayout(self)
         form = QFormLayout()
+        self._add_source_rows(form)
+        self._add_format_rows(form)
+        self._add_target_row(form)
+        layout.addLayout(form)
+        self._add_queue(layout)
+        self._timer = QTimer(self)
+        self._timer.setInterval(200)
+        self._timer.timeout.connect(self.refresh_jobs)
+        self._timer.start()
+        for box in (self.width_box, self.height_box, self.fps, self.start, self.end):
+            box.valueChanged.connect(self.refresh)
+        self.transparent.toggled.connect(self.refresh)
+        self.format.currentIndexChanged.connect(self.refresh)
+        self.source.currentIndexChanged.connect(self._source_changed)
+        self._source_changed()
+
+    def _add_source_rows(self, form: QFormLayout) -> None:
+        """What to render: the source, its size, rate and time range."""
         self.source = QComboBox()
-        for motion in document.motions:
+        for motion in self.document.motions:
             self.source.addItem(_tr("puppet_export_motion", "Motion: {name}", name=motion.name),
                                 ("motion", motion.name, motion.duration))
-        for composition in document.compositions:
+        for composition in self.document.compositions:
             self.source.addItem(_tr("puppet_export_composition", "Composition: {name}",
                                     name=composition.name),
                                 ("composition", composition.name, composition.duration))
-        self.source.currentIndexChanged.connect(self._source_changed)
         form.addRow(_tr("puppet_export_source", "Source"), self.source)
         self.width_box, self.height_box = QSpinBox(), QSpinBox()
-        for box, value in ((self.width_box, 1024), (self.height_box, 1024)):
+        for box in (self.width_box, self.height_box):
             box.setRange(16, 8192)
-            box.setValue(value)
-        size_row = QHBoxLayout()
-        size_row.addWidget(self.width_box)
-        size_row.addWidget(QLabel("×"))
-        size_row.addWidget(self.height_box)
-        form.addRow(_tr("puppet_export_size", "Size (px)"), size_row)
+            box.setValue(1024)
+        form.addRow(_tr("puppet_export_size", "Size (px)"),
+                    _row(self.width_box, QLabel("×"), self.height_box))
         self.fps = QDoubleSpinBox()
         self.fps.setRange(1, 240)
         self.fps.setValue(30)
@@ -79,18 +100,17 @@ class ExportDialog(QDialog):
         for box in (self.start, self.end):
             box.setDecimals(3)
             box.setRange(0, 3600)
-        range_row = QHBoxLayout()
-        range_row.addWidget(self.start)
-        range_row.addWidget(QLabel("–"))
-        range_row.addWidget(self.end)
-        form.addRow(_tr("puppet_export_range", "Range (s)"), range_row)
+        form.addRow(_tr("puppet_export_range", "Range (s)"),
+                    _row(self.start, QLabel("–"), self.end))
+
+    def _add_format_rows(self, form: QFormLayout) -> None:
+        """How to store it: background, format, conflicts, physics and sound."""
         self.transparent = QCheckBox(_tr("puppet_export_transparent", "Transparent background"))
         self.transparent.setChecked(True)
         form.addRow("", self.transparent)
         self.format = QComboBox()
         for name in FORMATS:
             self.format.addItem(name, name)
-        self.format.currentIndexChanged.connect(self.refresh)
         form.addRow(_tr("puppet_export_format", "Format"), self.format)
         self.capability = QLabel()
         self.capability.setWordWrap(True)
@@ -106,14 +126,17 @@ class ExportDialog(QDialog):
         self.audio = QCheckBox(_tr("puppet_export_audio", "Include the motion's sound (video)"))
         self.audio.setChecked(True)
         form.addRow("", self.audio)
-        target_row = QHBoxLayout()
+
+    def _add_target_row(self, form: QFormLayout) -> None:
         self.target = QLineEdit()
         browse = QPushButton(_tr("puppet_export_browse", "Browse…"))
         browse.clicked.connect(self._browse)
-        target_row.addWidget(self.target, 1)
-        target_row.addWidget(browse)
-        form.addRow(_tr("puppet_export_target", "Save to"), target_row)
-        layout.addLayout(form)
+        row = _row(self.target, browse)
+        row.setStretch(0, 1)
+        form.addRow(_tr("puppet_export_target", "Save to"), row)
+
+    def _add_queue(self, layout: QVBoxLayout) -> None:
+        """The plan, the job table and the buttons that act on them."""
         self.summary = QLabel()
         self.summary.setObjectName("export_summary")
         self.summary.setWordWrap(True)
@@ -140,14 +163,6 @@ class ExportDialog(QDialog):
         close.clicked.connect(self.accept)
         row.addWidget(close)
         layout.addLayout(row)
-        self._timer = QTimer(self)
-        self._timer.setInterval(200)
-        self._timer.timeout.connect(self.refresh_jobs)
-        self._timer.start()
-        for box in (self.width_box, self.height_box, self.fps, self.start, self.end):
-            box.valueChanged.connect(self.refresh)
-        self.transparent.toggled.connect(self.refresh)
-        self._source_changed()
 
     def _source_changed(self) -> None:
         data = self.source.currentData()
@@ -159,9 +174,11 @@ class ExportDialog(QDialog):
 
     def settings(self) -> ExportSettings:
         background = (0.0, 0.0, 0.0, 0.0) if self.transparent.isChecked() else (1, 1, 1, 1)
+        # The box shows milliseconds and may have rounded the source's length up.
+        end = min(self.end.value(), float(self.source.currentData()[2]))
         return ExportSettings(
             width=self.width_box.value(), height=self.height_box.value(),
-            fps=self.fps.value(), start=self.start.value(), end=self.end.value(),
+            fps=self.fps.value(), start=self.start.value(), end=end,
             background=background, format=self.format.currentData(),
             conflict=self.conflict.currentData(), physics_warmup=self.warmup.value(),
             include_audio=self.audio.isChecked())
