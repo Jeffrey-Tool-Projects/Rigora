@@ -163,7 +163,7 @@ class _WebcamCheck:
             stack.enter_context(patch.object(
                 wt, "_detect_face", lambda *_a: face if self.face_visible else None))
             stack.enter_context(patch.object(
-                wt, "landmarks_to_params", side_effect=lambda _l: {"ParamAngleX": self.ANGLE}))
+                wt, "landmarks_to_params", return_value={"ParamAngleX": self.ANGLE}))
             yield
 
     def angle(self) -> float:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import zipfile
+from copy import copy
 from dataclasses import replace
 
 from rigora.puppet.archive_members import (
@@ -54,8 +55,10 @@ def _write_entries(zf: zipfile.ZipFile, doc: PuppetDocument) -> None:
 
 
 def _with_unique_members(doc: PuppetDocument) -> PuppetDocument:
-    return replace(doc, motions=_with_unique_names(doc.motions),
-                   expressions=_with_unique_names(doc.expressions))
+    unique = copy(doc)
+    unique.motions = _with_unique_names(doc.motions)
+    unique.expressions = _with_unique_names(doc.expressions)
+    return unique
 
 
 def _with_unique_names(records: list) -> list:

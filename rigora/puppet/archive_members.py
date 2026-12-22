@@ -78,7 +78,7 @@ def _finite_float(text: str) -> float:
 
 
 _DIGIT_MAP = bytes(49 if 48 <= i <= 57 else 48 for i in range(256))   # digit -> "1"
-_LONG_EXPONENT = re.compile(rb"\+?([0-9]{3,})")
+_LONG_EXPONENT = re.compile(rb"\+?(\d{3,})")
 _LIMIT = 100
 
 
