@@ -69,8 +69,10 @@ def check_pet_workflow(window, root: Path) -> dict:
     try:
         for pet_id in ids:
             # Speech bubbles are separate top-level windows: keep them off so
-            # nothing appears on the desktop during verification.
+            # nothing appears on the desktop during verification. A full-screen program
+            # on this computer would hide the pets and stop their timers.
             pet_settings.update(pet_id, last_rig_path=str(imeru), speech_enabled=False,
+                                hide_on_fullscreen=False,
                                 llm_base_url=f"http://127.0.0.1:{_closed_port()}")
         hits = shared_rigs.hits
         pets = {pet_id: manager.start(pet_id) for pet_id in ids}
@@ -157,7 +159,7 @@ def check_pet_workflow(window, root: Path) -> dict:
         _pump(app, 0.3)
         _require(manager.running() == [ids[1]], "stopping A affected B")
         _require(b.resource_stats()["gl_textures"] > 0 and b._tick.isActive(),   # noqa: SLF001
-                 "B lost its resources when A stopped")
+                 f"B lost its resources when A stopped: {b.resource_stats()}")
         report["independent_stop"] = True
 
         # Hidden pause and idle pacing.
