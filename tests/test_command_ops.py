@@ -146,8 +146,87 @@ def test_mcp_reports_structured_errors(rig):
 def test_cli_arguments_translate_mcp_arguments():
     argv = cli_arguments("rig_doctor", {"path": "a.puppet", "fixes": ["safe"],
                                         "overwrite": True, "destination": "b"})
-    assert argv == ["rig-doctor", "a.puppet", "--fixes", '["safe"]', "--overwrite",
-                    "--destination", "b"]
+    assert argv == ["rig-doctor", '--fixes=["safe"]', "--overwrite", "--destination=b",
+                    "--", "a.puppet"]
+    assert cli_arguments("puppet_schema", {"name": "motion"}, ("--json",)) == [
+        "puppet-schema", "--json", "--name=motion"]
+
+
+def test_names_starting_with_a_dash_survive_the_command_line(rig, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "-dash.puppet").write_bytes(rig.read_bytes())
+    assert cli.main(cli_arguments("puppet_validate", {"path": "-dash.puppet"}, ("--json",))) == 0
+    capsys.readouterr()
+    assert cli.main(cli_arguments("motion_compress", {
+        "path": "-dash.puppet", "motion": "-wave", "destination": "out.puppet"},
+        ("--json",))) == 1
+    assert "no motion '-wave'" in capsys.readouterr().out
+
+
+def test_a_job_that_cannot_start_leaves_its_request_id_free(rig, monkeypatch):
+    monkeypatch.chdir(ROOT)
+    manager = JobManager()
+    with pytest.raises(ValueError):
+        manager.start("rig_doctor", {"path": "bad\0name"}, request_id="r")
+    assert manager.jobs == {}
+    started = manager.start("rig_doctor", {"path": str(rig)}, request_id="r")
+    assert manager.wait(started["job_id"], timeout=60)["state"] == "done"
+    folder = manager._folder   # noqa: SLF001
+    manager.close()
+    assert not folder.exists()
+
+
+def test_child_output_that_is_not_utf8_still_ends_the_job(monkeypatch):
+    noisy = ("import sys; sys.stderr.buffer.write(b'\\xff\\xfe broken\\n' * 20000);"
+             "sys.stdout.buffer.write(b'\\xff'); sys.exit(3)")
+    real = subprocess.Popen
+    monkeypatch.setattr("rigora.command_jobs.subprocess.Popen",
+                        lambda argv, **options: real([sys.executable, "-c", noisy], **options))
+    manager = JobManager()
+    job = manager.start("rig_doctor", {"path": "x"})
+    assert manager.wait(job["job_id"], timeout=30)["state"] == "failed"
+    manager.close()
+
+
+def test_closing_ends_jobs_that_are_still_running(monkeypatch):
+    real = subprocess.Popen
+    monkeypatch.setattr("rigora.command_jobs._CLOSE_SECONDS", 0.2)
+    monkeypatch.setattr("rigora.command_jobs.subprocess.Popen", lambda argv, **options: real(
+        [sys.executable, "-c", "import time; time.sleep(60)"], **options))
+    manager = JobManager()
+    job = manager.jobs[manager.start("rig_doctor", {"path": "x"})["job_id"]]
+    manager.close()
+    assert job.process.poll() is not None
+
+
+def test_png_import_keeps_an_existing_file(tmp_path, capsys):
+    from PIL import Image
+    source, target = tmp_path / "a.png", tmp_path / "precious.puppet"
+    Image.new("RGBA", (16, 16), (1, 2, 3, 255)).save(source)
+    target.write_bytes(b"precious")
+    argv = ["puppet-from-png", str(source), "--destination", str(target), "--json"]
+    assert cli.main(argv) == command_ops.EXIT_OUTPUT_EXISTS
+    assert json.loads(capsys.readouterr().out)["error"]["code"] == "output_exists"
+    reply = handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "puppet_from_png",
+        "arguments": {"source": str(source), "destination": str(target)}}})
+    assert reply["result"]["structuredContent"]["error"]["code"] == "output_exists"
+    assert target.read_bytes() == b"precious"
+    assert cli.main([*argv, "--overwrite"]) == 0 and target.read_bytes() != b"precious"
+
+
+@pytest.mark.parametrize("extra", [["--fixes", "5"], ["--fixes", '"safe"']])
+def test_cli_checks_arguments_against_the_schema(rig, capsys, extra):
+    assert cli.main(["rig-doctor", str(rig), "--json", *extra]) == command_ops.EXIT_FAILED
+    assert json.loads(capsys.readouterr().out)["error"]["code"] == "invalid_input"
+
+
+def test_export_checks_the_name_it_will_really_write(rig, tmp_path, capsys):
+    pytest.importorskip("imageio")
+    (tmp_path / "clip.gif").write_bytes(b"old")
+    assert cli.main(["export-animation", str(rig), "--destination", str(tmp_path / "clip"),
+                 "--motion", "wiggle", "--format", "gif", "--json"]) \
+        == command_ops.EXIT_OUTPUT_EXISTS
 
 
 def test_jobs_run_report_and_are_idempotent(rig, tmp_path, monkeypatch):

@@ -25,7 +25,8 @@ def test_stop_current_recording_ignores_a_stale_sequence():
 
 def test_stop_bumps_the_sequence_to_invalidate_pending_timers():
     recorder = SimpleNamespace(is_recording=lambda: False, stop=lambda: None)
-    fake = SimpleNamespace(_active=True, _record_seq=2, _recorder=recorder)
+    fake = SimpleNamespace(_active=True, _record_seq=2, _recorder=recorder,
+                           _player=SimpleNamespace(pause=lambda: None))
     BatchMotionExporter.stop(fake)
     assert fake._active is False
     assert fake._record_seq == 3   # a pending seq-2 timer is now stale

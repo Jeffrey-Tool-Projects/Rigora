@@ -15,8 +15,8 @@ import sys
 from io import TextIOWrapper
 from pathlib import Path
 
-from rigora.command_ops import EXIT_CANCELLED, EXIT_FAILED, CommandError
-from rigora.command_registry import COMMANDS
+from rigora.command_ops import EXIT_CANCELLED, CommandError
+from rigora.command_registry import COMMANDS, run
 
 _POSITIONAL = {"path", "source"}
 
@@ -76,14 +76,16 @@ def _report_error(error: CommandError, as_json: bool) -> int:
     return error.exit_code
 
 
-def _long_running_hooks(values: dict) -> None:
-    show_progress = values.pop("progress", False)
+def _long_running_hooks(values: dict) -> dict:
+    """Take the options of long commands out of ``values`` as callables."""
+    hooks = {}
+    if values.pop("progress", False):
+        hooks["progress"] = lambda done, total: print(f"progress {done}/{total}",
+                                                      file=sys.stderr, flush=True)
     cancel_file = values.pop("cancel_file", None)
-    if show_progress:
-        values["progress"] = lambda done, total: print(f"progress {done}/{total}",
-                                                       file=sys.stderr, flush=True)
     if cancel_file:
-        values["cancelled"] = lambda: Path(cancel_file).exists()
+        hooks["cancelled"] = lambda: Path(cancel_file).exists()
+    return hooks
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -102,23 +104,14 @@ def main(argv: list[str] | None = None) -> int:
         return serve()
     as_json = values.pop("json")
     as_list = as_json and "path" in values
-    command = COMMANDS[name.replace("-", "_")]
-    if command.get("long_running"):
-        _long_running_hooks(values)
+    hooks = _long_running_hooks(values)
     values = {k: v for k, v in values.items() if v is not None}
     try:
-        result = command["handler"](**values)
+        result = run(name.replace("-", "_"), values, **hooks)
     except CommandError as error:
         return _report_error(error, as_json)
-    except (OSError, ValueError) as error:
-        return _report_error(CommandError("failed", str(error), EXIT_FAILED), as_json)
     except KeyboardInterrupt:
         return _report_error(CommandError("cancelled", "cancelled", EXIT_CANCELLED), as_json)
-    except Exception as error:   # noqa: BLE001 - e.g. the export's cancellation signal
-        if type(error).__name__ == "ExportCancelledError":
-            return _report_error(CommandError("cancelled", "cancelled", EXIT_CANCELLED),
-                                 as_json)
-        raise
     print(json.dumps([result] if as_list else result, ensure_ascii=False, indent=2))
     return 0
 

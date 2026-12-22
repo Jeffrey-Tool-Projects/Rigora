@@ -2,6 +2,8 @@
 from pathlib import Path
 from typing import Any
 
+from rigora.command_ops import ensure_absent
+
 
 def validated_file(path: str) -> Path:
     if not isinstance(path, str) or not path:
@@ -17,16 +19,21 @@ def puppet_from_png(
     destination: str,
     *,
     cell_size: int = 64,
+    overwrite: bool = True,
 ) -> dict[str, Any]:
     """Run the Rigora PNG → ``.puppet`` import on ``source``
     and save the resulting document to ``destination``.
 
     Wraps :func:`rigora.puppet.auto_mesh.puppet_from_png` +
-    :func:`rigora.puppet.document_io.save_puppet`."""
+    :func:`rigora.puppet.document_io.save_puppet`. Applications calling this
+    directly replace an existing file by default, as they always have; the CLI
+    and MCP pass ``overwrite=False`` unless told otherwise."""
     src = validated_file(source)
     dst = Path(destination)
     if not dst.parent.exists():
         raise ValueError(f"destination parent {dst.parent} does not exist")
+    if not overwrite:
+        ensure_absent(dst)
     from rigora.puppet.auto_mesh import puppet_from_png as build_puppet
     from rigora.puppet.document_io import save_puppet
     doc = build_puppet(src, cell_size=int(cell_size))

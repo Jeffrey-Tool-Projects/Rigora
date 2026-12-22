@@ -115,11 +115,12 @@ class PuppetAnimationMixin:
 
             from rigora.puppet.offline_export import ExportQueue
             from rigora.puppet.offline_render_gl import canvas_renderer_factory
-            queue = ExportQueue(render_factory=canvas_renderer_factory)
-            self._export_queue = queue
             self._export_timer = QTimer(self)
             self._export_timer.setInterval(0)
             self._export_timer.timeout.connect(self._step_exports)
+            queue = ExportQueue(render_factory=canvas_renderer_factory,
+                                on_added=self._export_timer.start)
+            self._export_queue = queue
         return queue
 
     def _step_exports(self) -> None:
@@ -140,9 +141,7 @@ class PuppetAnimationMixin:
             raise ValueError("open a puppet first")
         source = (FrameSource(document, motion=name) if kind == "motion"
                   else FrameSource(document, composition=name))
-        job = self.export_queue().add(ExportJob(source, settings, Path(target)))
-        self._export_timer.start()
-        return job
+        return self.export_queue().add(ExportJob(source, settings, Path(target)))
 
     def export_animation_via_dialog(self) -> None:
         from rigora.puppet.export_dialog import ExportDialog

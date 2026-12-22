@@ -76,6 +76,20 @@ release.
 - The face stayed frozen mid-expression when the camera was switched off or
   unplugged; it now eases back to neutral.
 - The webcam preview showed the processing speed instead of the frame rate.
+- MCP jobs never finished on Windows, one undecodable or oversized message
+  ended the MCP server, and jobs kept running after it closed. Batches are now
+  answered and notifications never are.
+- Overwriting a PNG sequence deleted everything in the chosen folder;
+  `puppet-from-png` replaced existing files without `--overwrite`.
+- GIF exports played with no delay between frames, WebM export and recording
+  always failed, and a sound shorter than the motion cut the video short.
+- An unexpected error could mark an export as done although nothing was written;
+  **Retry** did not run the job again; takes whose length has more than three
+  decimals could not be exported; file names with a dot failed.
+- Offline physics ran fast or slow at frame rates that do not divide 120.
+- Pressing **Play** while a motion was fading out stopped it again, a motion's
+  sound kept playing after switching motions, and a sound shorter than its
+  looping motion played only once.
 - A failed start left the microphone, the NDI runtime or a VTS API server
   object open.
 - Several unit-test stand-ins and native-only tests that had drifted from the

@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING
 from OpenGL.error import GLError
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from rigora.puppet.encoders import open_writer
+
 if TYPE_CHECKING:
     from PySide6.QtGui import QImage
 
@@ -146,8 +148,7 @@ class RecordingSession(QObject):
         if self.is_recording():
             return False
         try:
-            import imageio.v3 as iio  # noqa: F401 - probe import
-            import imageio
+            import imageio.v2  # noqa: F401 - probe import
         except ImportError:
             self.failed.emit("imageio is not installed")
             return False
@@ -160,7 +161,7 @@ class RecordingSession(QObject):
                 dir=target.parent, delete=False,
             ) as stream:
                 self._temporary_path = Path(stream.name)
-            self._writer = imageio.get_writer(str(self._temporary_path), fps=int(fps))
+            self._writer = open_writer(self._temporary_path, max(1, int(fps)))
         except (OSError, ValueError) as exc:
             # imageio raises ValueError for directories / unknown
             # extensions and OSError for permission / path failures —

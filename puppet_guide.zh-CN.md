@@ -266,7 +266,7 @@ Parameter blends — 在两个以上参数构成的网格上给变形器 form �
 | **Output > Capture frame…** | 把当前 frame 存成透明背景的单张 PNG。适合做缩图 / 静态头像。 |
 | **Output > Record…** | 先选 GIF / WebM / MP4 文件，接着用 `imageio` 以 30 fps 写入帧，直到你再次切换关闭；codec 由扩展名决定。工具栏按钮就是同一个 toggle。 |
 | **Output > Export all motions…** | 选文件夹和容器格式（`.mp4`、`.gif` 或 `.webm`）；每个动作从头播放并录满它的时长，存成 `<motion-name>.<ext>`。适合批量产出反应 clip、idle loop 等。 |
-| **Output > Export animation…** | 离线逐帧渲染一个动作或合成，不受屏幕刷新率影响。可选 PNG 序列、GIF、MP4 或 WebM，以及尺寸、帧率、时间范围、透明背景（PNG 与 WebM 保留 alpha），并先让物理预热，让头发在第一帧就已稳定。视频可以带动作的声音。导出会排进队列并显示每个任务的进度；取消或失败的导出不会留下半成品，按 **重试** 可以再跑一次。文件已存在时默认保留，除非你选择覆盖或改名。 |
+| **Output > Export animation…** | 离线逐帧渲染一个动作或合成，不受屏幕刷新率影响。可选 PNG 序列、GIF、MP4 或 WebM，以及尺寸、帧率、时间范围、透明背景（PNG 序列保留完整 alpha，GIF 只有全透明像素；MP4 与 WebM 需要不透明背景），并先让物理预热，让头发在第一帧就已稳定。视频可以带动作的声音。导出会排进队列并显示每个任务的进度；取消或失败的导出不会留下半成品，按 **重试** 可以再跑一次。文件已存在时默认保留，除非你选择覆盖或改名；覆盖 PNG 序列时只替换其中的 `frame_NNNNN.png`，文件夹里的其他文件不动。 |
 
 录制用跟推流一样的**角色独立 off-screen render**，所以你不用事后 crop 掉外壳。GIF / WebM / MP4 的帧按文档长宽比缩进长边 1080 px，背景为白色（这些格式不带 alpha），每边取 16 的倍数。PNG 截取保留文档尺寸，长边上限 4096 px。
 

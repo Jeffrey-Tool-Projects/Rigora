@@ -182,6 +182,9 @@ class _Media:
     def position(self):
         return self.pos
 
+    def duration(self):
+        return 0
+
     def playbackState(self):  # noqa: N802
         return self.state
 

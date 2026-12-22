@@ -14,7 +14,7 @@ registry release of these changes is claimed. New integrations should start from
 | `rigora.puppet.runtime` | Parameter defaults and drawable composition without a GUI |
 | `rigora.puppet.document_session.DocumentSession` | Authored history, save point, selection and revision tokens; independent of Qt |
 | `rigora.host_api` | Versioned host interface (API 1.0): `require(major, minor)`, `capabilities()`, settings, language, job registry, workspace creation, `close_workspace`, load/save and `run_command`. New functions raise the minor version; removals or changes raise the major version, and the previous major stays importable for one release. Importable without Qt |
-| `rigora.commands` | `puppet_from_png`, `puppet_inspect`, `puppet_validate`, `puppet_schema`; shared CLI/MCP behavior |
+| `rigora.commands` | `puppet_from_png`, `puppet_inspect`, `puppet_validate`, `puppet_schema`; shared CLI/MCP behavior. `puppet_from_png(..., overwrite=True)` replaces an existing file when called directly; the CLI and MCP default to keeping it |
 | `rigora.command_ops` | Shared operations behind the CLI and MCP tools (PSD/Cubism preview and import, rig doctor, art update, motion compression, composition bake, offline export). Failures raise `CommandError` with `code` and `exit_code` |
 | `rigora.command_jobs.JobManager` | Runs a command in a child process with a job id, progress, cancel and idempotent `request_id` |
 | `rigora.puppet.psd_import` | `plan_psd_import(path)` decodes once and returns a plan whose `preview` lists layers, groups and differences and whose `build()` creates the document; `preview_psd`, `puppet_from_psd` keep the one-step form. `ValueError`/`OSError` for unreadable files |

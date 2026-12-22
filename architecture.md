@@ -19,7 +19,7 @@ Imervue and FrontEngine are consumers. No Rigora runtime module imports Imervue.
 | `rigora.commands` | Four headless operation handlers shared with embedding applications |
 | `rigora.command_ops` | Shared import, repair, motion and export operations behind the CLI and MCP, with stable error codes and exit statuses |
 | `rigora.command_jobs` | Long commands as child-process jobs with progress, cancel and idempotent request ids |
-| `rigora.command_registry` | CLI and MCP operation metadata and input schemas |
+| `rigora.command_registry` | CLI and MCP operation metadata and input schemas; `run` validates and runs a command for both |
 | `rigora.host_api` | Versioned interface (1.0) for embedding applications |
 | `rigora.cli` | `rigora` command line |
 | `rigora.mcp_server` | `rigora-mcp` standard-input/output server |

@@ -68,8 +68,7 @@ class MotionPlayerSoundMixin:
         if getattr(self, "_sound_source", None) != str(path):
             media.setSource(QUrl.fromLocalFile(str(path)))
             self._sound_source = str(path)
-        media.setPosition(int(round(self._sound_time(self._elapsed) * 1000)))
-        media.play()
+        self._play_from(media, self._elapsed)
         self._sound_cycle = self._loop_cycle(self._elapsed)
 
     def _seek_sound(self, t_sec: float) -> None:
@@ -79,10 +78,26 @@ class MotionPlayerSoundMixin:
                 or not self._motion.sound_path:
             return
         try:
-            media.setPosition(int(round(self._sound_time(t_sec) * 1000)))
+            self._play_from(media, t_sec)
         except RuntimeError as exc:
             logger.debug("sound seek failed: %s", exc)
         self._sound_cycle = self._loop_cycle(t_sec)
+
+    def _play_from(self, media, t_sec: float) -> None:
+        """Play from motion time ``t_sec``; silence once the sound is over there.
+
+        ``play`` is needed even after a seek, because a sound shorter than the
+        motion has stopped by the next loop. Past its end it must not be called:
+        the player would start again from the beginning and pull the playhead back.
+        """
+        position = int(round(self._sound_time(t_sec) * 1000))
+        length = media.duration()
+        if 0 < length <= position:
+            media.stop()
+            return
+        media.setPosition(position)
+        if media.playbackState() != media.PlaybackState.PlayingState:
+            media.play()
 
     def _loop_cycle(self, t_sec: float) -> int:
         duration = self.duration()

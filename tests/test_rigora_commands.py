@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 from PIL import Image
@@ -178,3 +179,67 @@ def test_cli_outputs_utf8_json_and_errors_under_legacy_locale(tmp_path):
     assert failed.returncode == 1
     assert str(missing) in failed.stderr.decode("utf-8")
     assert "Traceback" not in failed.stderr.decode("utf-8")
+
+
+def _serve(payload: bytes) -> list:
+    result = subprocess.run([sys.executable, "-m", "rigora.mcp_server"], input=payload,
+                            capture_output=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    return [json.loads(line) for line in result.stdout.splitlines()]
+
+
+def test_one_bad_line_does_not_end_the_session():
+    bad = [b"\xff\xfe", b"[" * 200_000, b'{"jsonrpc":"2.0","id":' + b"9" * 5000 + b"}",
+           b"{"]
+    ping = b'{"jsonrpc":"2.0","id":"ping","method":"ping"}'
+    surrogate = b'{"jsonrpc":"2.0","id":"\\ud800","method":"ping"}'
+    path = (b'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":'
+            b'{"name":"puppet_inspect","arguments":{"path":"\\ud800"}}}')
+    replies = _serve(b"\n".join([*bad, surrogate, path, ping]) + b"\n")
+    assert [r["error"]["code"] for r in replies[:4]] == [-32700] * 4
+    assert replies[4] == {"jsonrpc": "2.0", "id": "\ud800", "result": {}}
+    assert replies[5]["result"]["isError"]
+    assert replies[6] == {"jsonrpc": "2.0", "id": "ping", "result": {}}
+
+
+def test_a_job_finishes_while_the_server_waits_for_input(tmp_path):
+    """The child must not share the server's standard input (it hung on Windows)."""
+    server = subprocess.Popen([sys.executable, "-m", "rigora.mcp_server"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        def call(name, arguments):
+            server.stdin.write(json.dumps({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": arguments}}).encode() + b"\n")
+            server.stdin.flush()
+            return json.loads(server.stdout.readline())["result"]["structuredContent"]
+
+        job = call("job_start", {"command": "puppet_schema"})["job_id"]
+        # No request may arrive meanwhile: any input would wake a child stuck on the pipe.
+        time.sleep(8)
+        state = call("job_status", {"job_id": job})["state"]
+    finally:
+        server.stdin.close()
+        server.wait(30)
+    assert state == "done"
+
+
+def test_batches_and_notifications():
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    note = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": []}
+    assert handle_message([ping, note, {**ping, "id": 2}]) == [
+        {"jsonrpc": "2.0", "id": 1, "result": {}}, {"jsonrpc": "2.0", "id": 2, "result": {}}]
+    assert handle_message([note]) is None
+    assert handle_message(note) is None
+
+
+def test_an_unexpected_failure_is_an_internal_error(monkeypatch):
+    from rigora import mcp_server
+
+    def explode(name, arguments):
+        raise KeyError("bug")
+
+    monkeypatch.setattr(mcp_server, "run", explode)
+    reply = handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "puppet_schema", "arguments": {}}})
+    assert reply["error"]["code"] == -32603
